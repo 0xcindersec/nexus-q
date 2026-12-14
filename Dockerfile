@@ -6,8 +6,14 @@
 # only through .github/workflows/publish-image.yml, from a future
 # annotated release tag, after environment approval.
 
-FROM rust:1.88-bookworm@sha256:af306cfa71d987911a781c37b59d7d67d934f49684058f96cf72079c3626bfe0 AS builder
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
 WORKDIR /build
+
+# Official builder compiler, fixed by docs/TOOLCHAIN_POLICY.md. This is
+# deliberately newer than the 1.88 MSRV; CI separately guarantees MSRV.
+RUN rustc --version | grep -Fx "rustc 1.100.1" \
+    || rustc --version | grep -E '^rustc 1\.100\.1 \('
+RUN mkdir -p /out && rustc -Vv > /out/rustc-version.txt
 
 # aws-lc-sys (via rustls/aws-lc-rs) needs a C toolchain and CMake.
 RUN apt-get update \
@@ -19,6 +25,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY . .
+RUN sha256sum Cargo.lock | cut -d ' ' -f 1 > /out/cargo-lock.sha256
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/build/target \
@@ -44,6 +51,7 @@ ARG IMAGE_CREATED=1970-01-01T00:00:00Z
 # pass it keep the explicit "local-unpinned" marker; see
 # docs/DOCKER.md for the controlled rebuild command.
 ARG APT_SECURITY_INDEX_ID=local-unpinned
+ARG CARGO_LOCK_SHA256=unknown
 
 LABEL org.opencontainers.image.title="NEXUS-Q server" \
       org.opencontainers.image.description="Post-quantum cryptographic engine server (hybrid TLS 1.3)" \
@@ -54,7 +62,11 @@ LABEL org.opencontainers.image.title="NEXUS-Q server" \
       org.opencontainers.image.revision="${IMAGE_REVISION}" \
       org.opencontainers.image.created="${IMAGE_CREATED}" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0" \
-      io.nexusq.apt-security-index-id="${APT_SECURITY_INDEX_ID}"
+      io.nexusq.apt-security-index-id="${APT_SECURITY_INDEX_ID}" \
+      io.nexusq.builder.rust-version="1.100.1" \
+      io.nexusq.builder.image="rust:1.100.1-bookworm" \
+      io.nexusq.builder.image-digest="sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85" \
+      io.nexusq.cargo-lock-sha256="${CARGO_LOCK_SHA256}"
 
 # Apply Debian 12 security updates from the pinned bookworm-slim base
 # before installing runtime tools. The base digest stays pinned; the
@@ -82,6 +94,8 @@ RUN chmod 0755 /usr/local/bin/nexusq-apt-source-check \
 
 COPY --from=builder /out/nexusq-server /usr/local/bin/nexusq-server
 COPY --from=builder /out/nexusq /usr/local/bin/nexusq
+COPY --from=builder /out/rustc-version.txt /usr/local/share/nexusq/rustc-version.txt
+COPY --from=builder /out/cargo-lock.sha256 /usr/local/share/nexusq/cargo-lock.sha256
 COPY deploy/docker/entrypoint.sh /usr/local/bin/nexusq-entrypoint
 RUN chmod 0755 /usr/local/bin/nexusq-entrypoint
 

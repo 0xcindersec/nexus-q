@@ -45,7 +45,7 @@ Clone with submodules:
     git clone --recurse-submodules https://github.com/lecodev-26/nexus-q.git
     cd nexus-q
 
-The current main workspace uses Rust 1.88 or newer (edition 2024). Install rustfmt and Clippy for Rust work. Standalone crates, native components, fuzz targets, and SDKs may need additional toolchains; see [AGENT.md](AGENT.md).
+The current main workspace MSRV is Rust 1.88 (edition 2024); standalone ML-KEM/ML-DSA keep a 1.85 exception and official artifacts use the pinned Rust 1.100.1 builder. See [docs/TOOLCHAIN_POLICY.md](docs/TOOLCHAIN_POLICY.md). Install rustfmt and Clippy for Rust work. Native components, fuzz targets, and SDKs may need additional toolchains; see [AGENT.md](AGENT.md).
 
 Create a branch from an up-to-date main:
 

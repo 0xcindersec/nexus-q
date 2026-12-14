@@ -90,8 +90,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.checkout_ref || github.ref }}
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, toolchain input pins compiler
         with:
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
       - name: Build and test C ABI runtime
         run: |
@@ -122,11 +123,15 @@ jobs:
           cp "target/release/${{ matrix.library }}" native-runtime/lib/
           cp crates/nexusq-c/include/nexusq.h native-runtime/include/
           python3 - <<'PY'
-          import hashlib, json, re
+          import hashlib, json, os, re, subprocess
           from pathlib import Path
           cargo = Path("Cargo.toml").read_text()
           version = re.search(r'(?m)^version = "([^"]+)"', cargo).group(1)
           manifest = {
+              "builder_rust": "1.100.1",
+              "rustc_verbose": subprocess.check_output(["rustc","-Vv"],text=True),
+              "cargo_lock_sha256": hashlib.sha256(Path("Cargo.lock").read_bytes()).hexdigest(),
+              "commit": os.environ.get("GITHUB_SHA",""),
               "schema": "nexusq-sdk-runtime-v1",
               "version": version,
               "target": "${{ matrix.target }}",

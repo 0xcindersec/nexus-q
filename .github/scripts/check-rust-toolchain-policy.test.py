@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Negative tests for check-rust-toolchain-policy.py (run in CI)."""
+from __future__ import annotations
+import importlib.util, shutil, tempfile
+from pathlib import Path
+ROOT=Path.cwd()
+spec=importlib.util.spec_from_file_location("checker", ROOT/".github/scripts/check-rust-toolchain-policy.py")
+checker=importlib.util.module_from_spec(spec); spec.loader.exec_module(checker)
+FILES=[".github/rust-toolchain-policy.toml","Cargo.toml","crates/nexusq-ml-kem/Cargo.toml","crates/nexusq-ml-dsa/Cargo.toml","Dockerfile",".github/workflows/ci.yml",".github/workflows/publish-packages.yml",".github/workflows/publish-image.yml",".github/workflows/sdk-runtime.yml",".github/dependabot.yml","docs/TOOLCHAIN_POLICY.md"]
+def fixture():
+    td=tempfile.TemporaryDirectory(); base=Path(td.name)
+    for rel in FILES:
+        dst=base/rel; dst.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(ROOT/rel,dst)
+    return td,base
+def mutate(base,rel,old,new):
+    p=base/rel; t=p.read_text(); assert old in t,(rel,old); p.write_text(t.replace(old,new,1))
+cases=[
+ ("wrong MSRV", lambda b: mutate(b,"Cargo.toml",'rust-version = "1.88"','rust-version = "1.89"')),
+ ("wrong standalone", lambda b: mutate(b,"crates/nexusq-ml-kem/Cargo.toml",'rust-version = "1.85"','rust-version = "1.88"')),
+ ("wrong builder digest", lambda b: mutate(b,"Dockerfile","sha256:e8e9a265","sha256:0000a265")),
+ ("stable producer", lambda b: mutate(b,".github/workflows/sdk-runtime.yml","toolchain: 1.100.1","toolchain: stable")),
+ ("stable tag producer", lambda b: (b/".github/workflows/sdk-runtime.yml").write_text((b/".github/workflows/sdk-runtime.yml").read_text()+"\n# dtolnay/rust-toolchain@stable\n")),
+ ("unpinned action", lambda b: mutate(b,".github/workflows/sdk-runtime.yml","d915a31d3cb64096b97269d1c7dd6373c82e7d31","master")),
+]
+assert checker.validate(ROOT)==[], checker.validate(ROOT)
+for name,fn in cases:
+    td,base=fixture()
+    with td:
+        fn(base); errors=checker.validate(base)
+        assert errors, f"negative case did not fail: {name}"
+        print(f"negative OK: {name}: {errors[0]}")
+print("toolchain policy negative tests OK")

@@ -64,6 +64,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - uses: dtolnay/rust-toolchain@1.88.0
+      - name: Validate MSRV compiler explicitly
+        run: |
+          rustc -Vv
+          rustc --version | grep -E '^rustc 1\.88\.0 \('
+          python3 .github/scripts/check-rust-toolchain-policy.py
       - name: Publish crates in dependency order (skip existing versions)
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}

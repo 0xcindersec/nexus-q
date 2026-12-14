@@ -13,6 +13,16 @@ described below and explicit publication authorisation. It will
 never be published from `main` as `4.2.0` or `latest`. Kubernetes,
 Helm, Docker Hub, and `nexusq-proxy` remain separate phases.
 
+## Builder compiler
+
+The image is built with the official pinned builder from
+[TOOLCHAIN_POLICY.md](TOOLCHAIN_POLICY.md): Rust 1.100.1 via
+`rust:1.100.1-bookworm` pinned by multiarch digest. That builder is
+newer than the workspace MSRV (Rust 1.88); CI separately guarantees
+MSRV compatibility. Image labels and
+`/usr/local/share/nexusq/rustc-version.txt` record the exact
+compiler, builder digest, Cargo.lock hash, and source revision.
+
 ## Security model
 
 The container keeps the server's anti-plaintext bind guard fully in

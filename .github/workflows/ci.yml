@@ -35,6 +35,10 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Check Rust toolchain policy
+        run: |
+          python3 .github/scripts/check-rust-toolchain-policy.py
+          python3 .github/scripts/check-rust-toolchain-policy.test.py
       - name: Enforce unsafe-code SAFETY policy
         run: python3 .github/scripts/check-unsafe-policy.py
       - name: Check formatting
@@ -89,7 +93,9 @@ jobs:
         run: |
           apt_security_index_id="$(deploy/docker/apt-security-index-id.sh)"
           docker build --tag nexusq-server:local \
-            --build-arg "APT_SECURITY_INDEX_ID=$apt_security_index_id" .
+            --build-arg "APT_SECURITY_INDEX_ID=$apt_security_index_id" \
+            --build-arg "CARGO_LOCK_SHA256=$(sha256sum Cargo.lock | cut -d ' ' -f 1)" \
+            --build-arg "IMAGE_REVISION=${{ github.sha }}" .
       - name: Validate Compose and run local smoke test
         run: |
           mkdir -p secrets

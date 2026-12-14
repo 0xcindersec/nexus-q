@@ -1,5 +1,11 @@
 version: 2
 updates:
+  # Compiler policy: dtolnay/rust-toolchain tags select a Rust
+  # toolchain, they are not a normal action version. Ignoring it
+  # prevents false bumps such as 1.88.0 -> a non-existent toolchain.
+  # Manual quarterly / pre-release review is documented in
+  # docs/TOOLCHAIN_POLICY.md; security visibility is kept through
+  # Dependabot alerts, cargo-audit/deny, Trivy and that review.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -8,6 +14,16 @@ updates:
     labels:
       - "dependencies"
       - "ci"
+    ignore:
+      - dependency-name: "dtolnay/rust-toolchain"
+    groups:
+      official-actions:
+        patterns:
+          - "actions/*"
+          - "docker/*"
+  # Docker builder compiler updates are deliberate policy changes.
+  # Allow only patch/digest visibility within the approved line;
+  # minor/major Rust jumps must go through the toolchain review.
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
@@ -16,3 +32,8 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+    ignore:
+      - dependency-name: "rust"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
