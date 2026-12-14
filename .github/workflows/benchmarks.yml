@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p benchmark-results
           cargo bench -p nexusq-core --bench crypto_baseline > benchmark-results/${{ matrix.target }}.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: benchmark-${{ matrix.target }}
           path: benchmark-results/
@@ -40,7 +40,7 @@ jobs:
           rustc -Vv > benchmark-results/rustc.txt
           cargo -V > benchmark-results/cargo.txt
           cargo metadata --format-version 1 --locked > benchmark-results/cargo-metadata.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: benchmark-metadata
           path: benchmark-results/

@@ -68,7 +68,7 @@ jobs:
             --target "${TARGET}"
       - name: Retain vault fuzz results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-soak-${{ env.TARGET }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: fuzz-results/${{ env.TARGET }}/
@@ -120,7 +120,7 @@ jobs:
             --target "${TARGET}"
       - name: Retain envelope fuzz results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-soak-${{ env.TARGET }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: fuzz-results/${{ env.TARGET }}/
@@ -172,7 +172,7 @@ jobs:
             --target "${TARGET}"
       - name: Retain backup fuzz results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-soak-${{ env.TARGET }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: fuzz-results/${{ env.TARGET }}/
