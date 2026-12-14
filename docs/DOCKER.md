@@ -49,6 +49,79 @@ prepared for the container user before startup, as shown below:
 - The vault password is read by the CLI with `--password-file` only
   when the vault is first created.
 
+## Base-image security updates
+
+The runtime stage stays on Debian 12 Bookworm with the
+`debian:bookworm-slim` digest pinned in the `Dockerfile`. That digest
+can predate later Debian security fixes, and installing
+`ca-certificates`, `curl`, and `openssl` alone would not upgrade
+packages already present in the base layer. The runtime build
+therefore verifies that `bookworm-security` is present in an active
+APT source (traditional or deb822 format; commented-out or disabled
+entries do not count), runs `apt-get update`, applies a non-interactive
+`apt-get dist-upgrade --no-install-recommends --no-remove`, and only
+then installs the runtime tools. `--no-remove` fails the build rather
+than removing packages to satisfy an upgrade. The distribution,
+non-root user, entrypoint, healthcheck, and TLS behaviour do not
+change.
+
+BuildKit cache invalidation is controlled by the Debian indices
+themselves, not by a calendar date.
+`deploy/docker/apt-security-index-id.sh` downloads the official
+`InRelease` files for `bookworm`, `bookworm-updates`, and
+`bookworm-security` and cryptographically verifies each clearsigned
+file with `gpgv` before trusting it. The Debian archive keyring must
+already be installed through a trusted OS package
+(`debian-archive-keyring` from Ubuntu's signed repositories in GitHub
+Actions, or Debian's own package locally); the script never downloads
+a trust key. It pins the expected Debian 12 archive/security primary
+and signing-subkey fingerprints, explicitly enumerates subkey
+fingerprints with `--with-subkey-fingerprint`, and requires all four
+pinned fingerprints to be present in the installed keyring. For each
+suite it requires a current `VALIDSIG` from the expected signing
+subkey for the expected primary and rejects any `BADSIG` plus
+`EXPKEYSIG`, `REVKEYSIG`, `EXPSIG`, `ERRSIG`, `KEYEXPIRED`, or
+`KEYREVOKED` associated with that signer or primary; `VALIDSIG` alone
+is not accepted, because GnuPG can emit it together with expired or
+revoked states. Additional signatures from other keys are tolerated
+only when the expected Debian 12 signature itself passes those checks.
+It fails closed if the keyring or verification is unavailable. Only then
+does it verify codenames and print a SHA-256 identifier over the
+verified `InRelease` files. CI and the manual image workflow pass it
+as the `APT_SECURITY_INDEX_ID` build argument; the `Dockerfile`
+references it in the runtime apt layer and records it in the
+`io.nexusq.apt-security-index-id` image label. While the Debian
+indices are unchanged, the apt layer can be reused. As soon as Debian
+publishes new package metadata, the identifier changes, that layer is
+rebuilt, and the security upgrade runs again instead of being hidden
+behind a stale cached layer.
+
+For a controlled local rebuild with the same mechanism, first ensure
+the Debian archive keyring is installed through your OS package
+manager (for example `sudo apt-get install debian-archive-keyring` on
+Debian/Ubuntu), then:
+
+```sh
+export APT_SECURITY_INDEX_ID="$(deploy/docker/apt-security-index-id.sh)"
+docker compose build --pull
+docker compose up -d
+```
+
+For a one-off build that bypasses cache entirely:
+
+```sh
+docker build --no-cache --pull -t nexusq-server:local .
+```
+
+The apt archive is mutable even though the base digest is pinned, so
+builds on different dates can legitimately produce different image
+digests when Debian publishes fixes. That is why the publication
+workflow smoke-tests, scans, and generates the SBOM for the exact
+per-architecture digest it promotes, and why provenance/SBOM
+attestations and digest pinning identify the exact result. The Trivy
+gate remains blocking for fixable `HIGH`/`CRITICAL` findings; security
+updates are applied in the image rather than excepted in the scanner.
+
 ## Prerequisites
 
 - Docker Engine with Compose v2.
@@ -175,6 +248,7 @@ private key. Encrypt it before moving it off the host.
 
 ```sh
 git pull
+export APT_SECURITY_INDEX_ID="$(deploy/docker/apt-security-index-id.sh)"
 docker compose build --pull
 docker compose up -d
 docker compose logs -f nexusq-server

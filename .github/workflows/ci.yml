@@ -79,8 +79,17 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           submodules: recursive
+      - name: Install Debian archive keyring for verified apt metadata
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends debian-archive-keyring
+          deploy/docker/apt-source-check.test.sh
+          deploy/docker/apt-gpg-check.test.sh
       - name: Build image locally (never pushed)
-        run: docker build --tag nexusq-server:local .
+        run: |
+          apt_security_index_id="$(deploy/docker/apt-security-index-id.sh)"
+          docker build --tag nexusq-server:local \
+            --build-arg "APT_SECURITY_INDEX_ID=$apt_security_index_id" .
       - name: Validate Compose and run local smoke test
         run: |
           mkdir -p secrets

@@ -66,6 +66,7 @@ jobs:
       is_prerelease: ${{ steps.validate.outputs.is_prerelease }}
       publish_latest_effective: ${{ steps.validate.outputs.publish_latest_effective }}
       created: ${{ steps.validate.outputs.created }}
+      apt_security_index_id: ${{ steps.apt-index.outputs.apt_security_index_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,6 +74,34 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           submodules: recursive
+      - name: Install Debian archive keyring for verified apt metadata
+        # The keyring arrives through Ubuntu's signed apt repositories.
+        # The script additionally pins the Debian 12 fingerprints and
+        # fails closed if verification is unavailable.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends debian-archive-keyring
+          deploy/docker/apt-gpg-check.test.sh
+      - name: Resolve Debian apt security index identifier
+        id: apt-index
+        # Public Debian metadata only: no registry login, no push. The
+        # identifier is derived only from bookworm / bookworm-updates /
+        # bookworm-security InRelease files whose signatures verify
+        # against the installed Debian archive keyring and expected
+        # Debian 12 signing subkeys. It is passed as a build argument
+        # so BuildKit cannot reuse a stale runtime apt layer after a
+        # security update.
+        run: |
+          apt_security_index_id="$(deploy/docker/apt-security-index-id.sh)"
+          case "$apt_security_index_id" in
+            *[!0-9a-f]*|'')
+              echo "::error::invalid apt security index identifier"
+              exit 1
+              ;;
+          esac
+          test "${#apt_security_index_id}" -eq 64
+          echo "apt_security_index_id=$apt_security_index_id" >> "$GITHUB_OUTPUT"
+          echo "Debian apt security index: $apt_security_index_id" >> "$GITHUB_STEP_SUMMARY"
       - name: Validate inputs and release identity
         id: validate
         env:
@@ -242,6 +271,7 @@ jobs:
             IMAGE_VERSION=${{ needs.validate.outputs.version }}-dry-run
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_CREATED=${{ needs.validate.outputs.created }}
+            APT_SECURITY_INDEX_ID=${{ needs.validate.outputs.apt_security_index_id }}
           cache-from: type=gha,scope=nexusq-server-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=nexusq-server-${{ matrix.arch }}
           provenance: false
@@ -340,6 +370,7 @@ jobs:
             IMAGE_VERSION=${{ needs.validate.outputs.version }}
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_CREATED=${{ needs.validate.outputs.created }}
+            APT_SECURITY_INDEX_ID=${{ needs.validate.outputs.apt_security_index_id }}
           cache-from: type=gha,scope=nexusq-server-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=nexusq-server-${{ matrix.arch }}
           provenance: false
@@ -396,6 +427,7 @@ jobs:
             IMAGE_VERSION=${{ needs.validate.outputs.version }}
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_CREATED=${{ needs.validate.outputs.created }}
+            APT_SECURITY_INDEX_ID=${{ needs.validate.outputs.apt_security_index_id }}
           cache-from: type=gha,scope=nexusq-server-${{ matrix.arch }}
           provenance: false
           sbom: false
