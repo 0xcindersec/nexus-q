@@ -37,7 +37,7 @@
 | Item | Current project position |
 |---|---|
 | Language | Rust, edition 2024 |
-| Current `main` toolchain | Rust 1.88 or newer; see the release-provenance note above before assuming published artifacts match `main` |
+| Current `main` toolchain | MSRV Rust 1.88 (standalone ML-KEM/ML-DSA 1.85); official builder Rust 1.100.1 — see [toolchain policy](docs/TOOLCHAIN_POLICY.md) |
 | Cryptography | Standardized classical and post-quantum primitives; see [Cryptography](#cryptography) and [`docs/CRYPTOGRAPHY.md`](docs/CRYPTOGRAPHY.md) |
 | Default implementation path | RustCrypto; the native backend is experimental and opt-in |
 | Interfaces | Rust library, CLI and server; C ABI for native interoperability |

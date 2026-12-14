@@ -67,6 +67,7 @@ jobs:
       publish_latest_effective: ${{ steps.validate.outputs.publish_latest_effective }}
       created: ${{ steps.validate.outputs.created }}
       apt_security_index_id: ${{ steps.apt-index.outputs.apt_security_index_id }}
+      cargo_lock_sha256: ${{ steps.lockfile.outputs.cargo_lock_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,6 +75,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           submodules: recursive
+      - name: Record Cargo.lock provenance hash
+        id: lockfile
+        run: |
+          cargo_lock_sha256="$(sha256sum Cargo.lock | cut -d ' ' -f 1)"
+          echo "cargo_lock_sha256=$cargo_lock_sha256" >> "$GITHUB_OUTPUT"
+          echo "Cargo.lock SHA-256: $cargo_lock_sha256" >> "$GITHUB_STEP_SUMMARY"
+          python3 .github/scripts/check-rust-toolchain-policy.py
       - name: Install Debian archive keyring for verified apt metadata
         # The keyring arrives through Ubuntu's signed apt repositories.
         # The script additionally pins the Debian 12 fingerprints and
@@ -271,6 +279,7 @@ jobs:
             IMAGE_VERSION=${{ needs.validate.outputs.version }}-dry-run
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_CREATED=${{ needs.validate.outputs.created }}
+            CARGO_LOCK_SHA256=${{ needs.validate.outputs.cargo_lock_sha256 }}
             APT_SECURITY_INDEX_ID=${{ needs.validate.outputs.apt_security_index_id }}
           cache-from: type=gha,scope=nexusq-server-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=nexusq-server-${{ matrix.arch }}
@@ -370,6 +379,7 @@ jobs:
             IMAGE_VERSION=${{ needs.validate.outputs.version }}
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_CREATED=${{ needs.validate.outputs.created }}
+            CARGO_LOCK_SHA256=${{ needs.validate.outputs.cargo_lock_sha256 }}
             APT_SECURITY_INDEX_ID=${{ needs.validate.outputs.apt_security_index_id }}
           cache-from: type=gha,scope=nexusq-server-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=nexusq-server-${{ matrix.arch }}
@@ -427,6 +437,7 @@ jobs:
             IMAGE_VERSION=${{ needs.validate.outputs.version }}
             IMAGE_REVISION=${{ github.sha }}
             IMAGE_CREATED=${{ needs.validate.outputs.created }}
+            CARGO_LOCK_SHA256=${{ needs.validate.outputs.cargo_lock_sha256 }}
             APT_SECURITY_INDEX_ID=${{ needs.validate.outputs.apt_security_index_id }}
           cache-from: type=gha,scope=nexusq-server-${{ matrix.arch }}
           provenance: false
