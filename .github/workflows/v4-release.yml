@@ -230,7 +230,7 @@ jobs:
                 f"{hashed} with SHA-256), {len(dependencies)} dependency entries")
 
       - name: Upload release evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nexusq-v4.2.0-release-evidence
           path: release/
@@ -269,7 +269,7 @@ jobs:
           python3 -c 'import json; m=json.load(open("release/release-manifest.json")); names={x["name"] for x in m["assets"]}; assert not any("sdk-runtime" in n for n in names), names; print(f"Manifest covers {len(names)} payload files; no SDK runtimes distributed")'
           echo "Dry-run passed. No attestation or GitHub Release was created."
       - name: Upload complete dry-run evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nexusq-v4.2.0-dry-run-evidence
           path: |

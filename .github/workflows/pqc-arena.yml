@@ -290,22 +290,22 @@ jobs:
           assert all(len(rounds)==10 and all(set(pair)=={"on","off"} for pair in rounds.values()) for key,rounds in grouped.items() if key[0]=="ml-kem")
           print("SHA3 zeroize diagnostic: 10 paired rounds per ML-KEM operation: OK")
           PY3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-v1-reference
           path: arena/results/ci/v1-reference.jsonl
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-v1-zeroize-reference
           path: arena/results/ci/v1-zeroize-reference.jsonl
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-nexusq-reference
           path: arena/results/ci/nexusq-reference.jsonl
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-v3-sha3-zeroize-diagnostic
           path: arena/results/ci/v3-sha3-zeroize-diagnostic.jsonl
@@ -363,7 +363,7 @@ jobs:
           assert all(r["implementation"]["id"] == "liboqs" for r in rows)
           print("liboqs Arena records/schema: OK", len(rows))
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-liboqs-0.16.0
           path: arena/results/ci/liboqs-0.16.0.jsonl
@@ -428,7 +428,7 @@ jobs:
               ("ml-dsa","65","keygen"),("ml-dsa","65","sign"),("ml-dsa","65","verify")
           }
           PY2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-circl-1.6.4
           path: arena/results/ci/circl-1.6.4.jsonl
@@ -484,7 +484,7 @@ jobs:
               ("slh-dsa","SHAKE-128f","keygen"),("slh-dsa","SHAKE-128f","sign"),("slh-dsa","SHAKE-128f","verify")
           }
           PY2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-openssl-3.5.9
           path: arena/results/ci/openssl-3.5.9.jsonl
@@ -542,7 +542,7 @@ jobs:
               ("ml-dsa","65","keygen"),("ml-dsa","65","sign"),("ml-dsa","65","verify")
           }
           PY2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-aws-lc-ec05f25
           path: arena/results/ci/aws-lc-ec05f25.jsonl
@@ -600,7 +600,7 @@ jobs:
               ("ml-dsa","65","keygen"),("ml-dsa","65","sign"),("ml-dsa","65","verify")
           }
           PY2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-botan-3.13.0
           path: arena/results/ci/botan-3.13.0.jsonl
@@ -643,7 +643,7 @@ jobs:
               ("hqc","128","keygen"),("hqc","128","encaps"),("hqc","128","decaps")
           }
           PY2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-rustcrypto-kems
           path: arena/results/ci/rustcrypto-kems.jsonl
@@ -704,7 +704,7 @@ jobs:
               ("ml-dsa","65","keygen"),("ml-dsa","65","sign"),("ml-dsa","65","verify")
           }
           PY2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pqc-arena-pq-code-package
           path: arena/results/ci/pq-code-package.jsonl
@@ -889,7 +889,7 @@ jobs:
             print(f'{alg}-{param} {op} [{method}]: baseline={baseline:.1f}ns ' + ' '.join(f'{v}={lat:.1f}ns ratio={ratio:.4f} ({(ratio-1)*100:+.2f}%)' for v,lat,ratio in ratios))
           print('Profile diagnostic: 300 rows, 10 measurement-method/profile groups, 10 observations per group: OK')
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: pqc-arena-v3-profile-diagnostic
@@ -970,7 +970,7 @@ jobs:
           Path("arena/results/ci/v2-performance-gate.json").write_text(json.dumps(report,indent=2)+"\n")
           print("V2-10 performance evidence: collected; acceptance status:", report["acceptance_status"])
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: v2-10-performance-gate-${{ github.sha }}
           path: arena/results/ci/v2-performance-gate.json
