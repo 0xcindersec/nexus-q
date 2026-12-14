@@ -716,47 +716,47 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download V1 reference artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-v1-reference
           path: arena/results/ci/v1
       - name: Download NEXUS-Q artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-nexusq-reference
           path: arena/results/ci/nexusq
       - name: Download liboqs artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-liboqs-0.16.0
           path: arena/results/ci/liboqs
       - name: Download CIRCL artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-circl-1.6.4
           path: arena/results/ci/circl
       - name: Download OpenSSL artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-openssl-3.5.9
           path: arena/results/ci/openssl
       - name: Download AWS-LC artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-aws-lc-ec05f25
           path: arena/results/ci/aws-lc
       - name: Download Botan artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-botan-3.13.0
           path: arena/results/ci/botan
       - name: Download RustCrypto artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-rustcrypto-kems
           path: arena/results/ci/rustcrypto-kems
       - name: Download PQ Code Package artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-pq-code-package
           path: arena/results/ci/pq-code-package
@@ -913,15 +913,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download V1 reference artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pqc-arena-v1-reference
           path: arena/results/ci/v1
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: pqc-arena-nexusq-reference
           path: arena/results/ci/nexusq
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: pqc-arena-*
           path: arena/results/ci/comparators

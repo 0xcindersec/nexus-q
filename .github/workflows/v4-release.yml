@@ -249,7 +249,7 @@ jobs:
           ref: 84006bda4e86dce207863e0536aa37763c4333db
           fetch-depth: 0
       - name: Download validated release evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: nexusq-v4.2.0-release-evidence
           path: release
@@ -346,7 +346,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
 
       - name: Download validated release evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: nexusq-v4.2.0-release-evidence
           path: release
