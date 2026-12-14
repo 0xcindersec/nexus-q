@@ -1,7 +1,10 @@
 # Local NEXUS-Q server example (issue #241, phase 2a).
 #
 # Before the first start, create the two secret files documented in
-# docs/DOCKER.md:
+# docs/DOCKER.md and make them readable only by the container user on
+# the host (normally: sudo chown 10001:10001 secrets/*.txt and
+# chmod 0400 secrets/*.txt). Compose file secrets preserve host
+# ownership/permissions; uid/gid/mode attributes are not applied here.
 #   secrets/server_token.txt    (at least 32 bytes)
 #   secrets/vault_password.txt  (password for the new vault)
 #
@@ -40,14 +43,8 @@ services:
     secrets:
       - source: nexusq_server_token
         target: nexusq_server_token
-        uid: "10001"
-        gid: "10001"
-        mode: 0400
       - source: nexusq_vault_password
         target: nexusq_vault_password
-        uid: "10001"
-        gid: "10001"
-        mode: 0400
     stop_grace_period: 35s
 
 volumes:

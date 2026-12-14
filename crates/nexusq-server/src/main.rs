@@ -141,9 +141,9 @@ fn load_server_token(
             )
             .into());
         }
-        (Some(value), None) => value.into_string().map_err(|_| {
-            std::io::Error::other("NEXUSQ_SERVER_TOKEN must be valid UTF-8")
-        })?,
+        (Some(value), None) => value
+            .into_string()
+            .map_err(|_| std::io::Error::other("NEXUSQ_SERVER_TOKEN must be valid UTF-8"))?,
         (None, Some(path)) => read_secret_file(&path, "NEXUSQ_SERVER_TOKEN_FILE")?,
         (None, None) => {
             return Err(std::io::Error::other(
@@ -157,12 +157,12 @@ fn load_server_token(
 
 fn validate_server_token(token: String) -> StdResult<String, Box<dyn std::error::Error>> {
     if token.len() < MIN_SERVER_TOKEN_BYTES {
-        return Err(std::io::Error::other(
-            "server token must be at least 32 bytes",
-        )
-        .into());
+        return Err(std::io::Error::other("server token must be at least 32 bytes").into());
     }
-    if token.bytes().any(|byte| byte == 0 || byte == b'\n' || byte == b'\r') {
+    if token
+        .bytes()
+        .any(|byte| byte == 0 || byte == b'\n' || byte == b'\r')
+    {
         return Err(std::io::Error::other(
             "server token must not contain NUL or newline characters",
         )
@@ -179,9 +179,8 @@ fn read_secret_file(
     path: &std::path::Path,
     variable: &str,
 ) -> StdResult<String, Box<dyn std::error::Error>> {
-    let metadata = fs::metadata(path).map_err(|_| {
-        std::io::Error::other(format!("{variable} file cannot be read"))
-    })?;
+    let metadata = fs::metadata(path)
+        .map_err(|_| std::io::Error::other(format!("{variable} file cannot be read")))?;
     if !metadata.is_file() || metadata.len() > MAX_SERVER_TOKEN_FILE_BYTES {
         return Err(std::io::Error::other(format!(
             "{variable} must be a regular file of at most {MAX_SERVER_TOKEN_FILE_BYTES} bytes"
@@ -199,9 +198,10 @@ fn read_secret_file(
             .into());
         }
     }
-    let mut contents = Zeroizing::new(fs::read(path).map_err(|_| {
-        std::io::Error::other(format!("{variable} file cannot be read"))
-    })?);
+    let mut contents = Zeroizing::new(
+        fs::read(path)
+            .map_err(|_| std::io::Error::other(format!("{variable} file cannot be read")))?,
+    );
     if contents.last() == Some(&b'\n') {
         contents.pop();
         if contents.last() == Some(&b'\r') {

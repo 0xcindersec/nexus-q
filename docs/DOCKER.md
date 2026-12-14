@@ -30,7 +30,11 @@ it is not a production trust decision. For a real hostname, replace
 the generated pair with an operator-supplied certificate and key
 (Ed25519, ECDSA P-256/P-384, or RSA-2048+; key mode `0400`/`0600`).
 
-Secrets are mounted as files, never baked into the image:
+Secrets are mounted as files, never baked into the image. With local
+Compose `file:` secrets, Docker Compose preserves the host files'
+ownership and permissions; it does not apply `uid`, `gid`, or `mode`
+attributes for this deployment mode. The host files must therefore be
+prepared for the container user before startup, as shown below:
 
 - `NEXUSQ_SERVER_TOKEN_FILE` points to the bearer-token secret. The
   server also still supports `NEXUSQ_SERVER_TOKEN`, but refuses to
@@ -57,12 +61,26 @@ mkdir -p secrets
 umask 077
 openssl rand -hex 32 > secrets/server_token.txt
 printf '%s' 'choose-a-strong-vault-password' > secrets/vault_password.txt
-chmod 600 secrets/server_token.txt secrets/vault_password.txt
+sudo chown 10001:10001 secrets/server_token.txt secrets/vault_password.txt
+sudo chmod 0400 secrets/server_token.txt secrets/vault_password.txt
 ```
 
 Replace the example vault password with a real one and store it in
 your password manager. The `secrets/` directory is git-ignored and
 docker-ignored; never commit these files.
+
+The `chown` step is required because the server runs as UID/GID
+`10001:10001`, while local Compose file secrets keep host ownership
+and mode. Do not work around this with world-readable permissions.
+
+Rootless Docker and user namespaces can map container UID `10001` to a
+different host UID. In that case, assign the host files to the mapped
+host UID/GID that corresponds to container `10001:10001`, still with
+mode `0400` (or `0600` for the token), or use a platform secret
+mechanism that mounts the files with the correct container ownership.
+The requirement inside the container does not change: only UID/GID
+`10001:10001` should be able to read the secrets, and the token file
+must be mode `0400`/`0600`.
 
 ## Start
 
@@ -177,9 +195,10 @@ Back up the volume before updating across a release boundary.
   backup, verify file ownership is UID/GID `10001:10001`, then start
   and check `/readyz` before accepting traffic.
 - **Container exits immediately:** run `docker compose logs
-  nexusq-server`. Common causes are missing secret files, a token
-  shorter than 32 bytes, only one TLS file present, or a TLS key with
-  permissions other than `0400`/`0600`.
+  nexusq-server`. Common causes are missing secret files, secret files
+  not owned by the host UID/GID mapped to container `10001:10001`, a
+  token shorter than 32 bytes, only one TLS file present, or a TLS key
+  with permissions other than `0400`/`0600`.
 
 ## Running the CLI
 
