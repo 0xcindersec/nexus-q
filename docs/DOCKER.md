@@ -49,6 +49,58 @@ prepared for the container user before startup, as shown below:
 - The vault password is read by the CLI with `--password-file` only
   when the vault is first created.
 
+## Base-image security updates
+
+The runtime stage stays on Debian 12 Bookworm with the
+`debian:bookworm-slim` digest pinned in the `Dockerfile`. That digest
+can predate later Debian security fixes, and installing
+`ca-certificates`, `curl`, and `openssl` alone would not upgrade
+packages already present in the base layer. The runtime build
+therefore verifies that `bookworm-security` is configured, runs
+`apt-get update`, applies a non-interactive
+`apt-get dist-upgrade --no-install-recommends --no-remove`, and only
+then installs the runtime tools. `--no-remove` fails the build rather
+than removing packages to satisfy an upgrade. The distribution,
+non-root user, entrypoint, healthcheck, and TLS behaviour do not
+change.
+
+BuildKit cache invalidation is controlled by the Debian indices
+themselves, not by a calendar date.
+`deploy/docker/apt-security-index-id.sh` downloads the official
+signed `Release` files for `bookworm`, `bookworm-updates`, and
+`bookworm-security`, verifies their codenames, and prints a SHA-256
+identifier over those files. CI and the manual image workflow pass it
+as the `APT_SECURITY_INDEX_ID` build argument; the `Dockerfile`
+references it in the runtime apt layer and records it in the
+`io.nexusq.apt-security-index-id` image label. While the Debian
+indices are unchanged, the apt layer can be reused. As soon as Debian
+publishes new package metadata, the identifier changes, that layer is
+rebuilt, and the security upgrade runs again instead of being hidden
+behind a stale cached layer.
+
+For a controlled local rebuild with the same mechanism:
+
+```sh
+export APT_SECURITY_INDEX_ID="$(deploy/docker/apt-security-index-id.sh)"
+docker compose build --pull
+docker compose up -d
+```
+
+For a one-off build that bypasses cache entirely:
+
+```sh
+docker build --no-cache --pull -t nexusq-server:local .
+```
+
+The apt archive is mutable even though the base digest is pinned, so
+builds on different dates can legitimately produce different image
+digests when Debian publishes fixes. That is why the publication
+workflow smoke-tests, scans, and generates the SBOM for the exact
+per-architecture digest it promotes, and why provenance/SBOM
+attestations and digest pinning identify the exact result. The Trivy
+gate remains blocking for fixable `HIGH`/`CRITICAL` findings; security
+updates are applied in the image rather than excepted in the scanner.
+
 ## Prerequisites
 
 - Docker Engine with Compose v2.
@@ -175,6 +227,7 @@ private key. Encrypt it before moving it off the host.
 
 ```sh
 git pull
+export APT_SECURITY_INDEX_ID="$(deploy/docker/apt-security-index-id.sh)"
 docker compose build --pull
 docker compose up -d
 docker compose logs -f nexusq-server

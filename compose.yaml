@@ -17,6 +17,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # Set from deploy/docker/apt-security-index-id.sh to rebuild
+        # the runtime apt layer when Debian security indices change;
+        # see docs/DOCKER.md. The default keeps local builds explicit.
+        APT_SECURITY_INDEX_ID: ${APT_SECURITY_INDEX_ID:-local-unpinned}
     image: nexusq-server:local
     container_name: nexusq-server
     restart: unless-stopped

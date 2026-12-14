@@ -80,7 +80,10 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           submodules: recursive
       - name: Build image locally (never pushed)
-        run: docker build --tag nexusq-server:local .
+        run: |
+          apt_security_index_id="$(deploy/docker/apt-security-index-id.sh)"
+          docker build --tag nexusq-server:local \
+            --build-arg "APT_SECURITY_INDEX_ID=$apt_security_index_id" .
       - name: Validate Compose and run local smoke test
         run: |
           mkdir -p secrets
