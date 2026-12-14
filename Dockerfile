@@ -1,11 +1,12 @@
 # syntax=docker/dockerfile:1
 
-# NEXUS-Q server image (issue #241, phase 2a).
+# NEXUS-Q server image (issue #241, phases 2a/2b).
 # Build locally with: docker build -t nexusq-server:local .
-# This Dockerfile does not publish anything; registry publication is a
-# separate, explicitly authorised phase.
+# This Dockerfile does not publish anything. GHCR publication is manual
+# only through .github/workflows/publish-image.yml, from a future
+# annotated release tag, after environment approval.
 
-FROM rust:1.88-bookworm AS builder
+FROM rust:1.88-bookworm@sha256:af306cfa71d987911a781c37b59d7d67d934f49684058f96cf72079c3626bfe0 AS builder
 WORKDIR /build
 
 # aws-lc-sys (via rustls/aws-lc-rs) needs a C toolchain and CMake.
@@ -28,11 +29,20 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && install -Dm755 target/release/nexusq-server /out/nexusq-server \
     && install -Dm755 target/release/nexusq /out/nexusq
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
+
+ARG IMAGE_VERSION=local
+ARG IMAGE_REVISION=unknown
+ARG IMAGE_CREATED=1970-01-01T00:00:00Z
 
 LABEL org.opencontainers.image.title="NEXUS-Q server" \
       org.opencontainers.image.description="Post-quantum cryptographic engine server (hybrid TLS 1.3)" \
       org.opencontainers.image.source="https://github.com/lecodev-26/nexus-q" \
+      org.opencontainers.image.url="https://nexus-q.link" \
+      org.opencontainers.image.documentation="https://github.com/lecodev-26/nexus-q/blob/main/docs/DOCKER.md" \
+      org.opencontainers.image.version="${IMAGE_VERSION}" \
+      org.opencontainers.image.revision="${IMAGE_REVISION}" \
+      org.opencontainers.image.created="${IMAGE_CREATED}" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0"
 
 RUN apt-get update \

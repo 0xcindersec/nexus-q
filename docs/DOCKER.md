@@ -1,12 +1,17 @@
 # Docker and Compose
 
-This guide covers the local container deployment added for issue #241
-phase 2a: a multi-stage `Dockerfile` for `nexusq-server` plus the
-`nexusq` CLI, and a Compose example for a single host.
+This guide covers the container deployment added for issue #241: a
+multi-stage `Dockerfile` for `nexusq-server` plus the `nexusq` CLI, a
+local Compose example for a single host (phase 2a), and the manual
+GHCR publication workflow prepared in phase 2b.
 
-It does **not** publish an official registry image, and it does not
-include Kubernetes, Helm, or `nexusq-proxy`. Those are separate phases
-requiring their own review and authorisation.
+Merging the phase 2b workflow does **not** publish an image. The first
+official image, `ghcr.io/lecodev-26/nexusq-server`, will be published
+only with a future real release, from its annotated tag, after the
+pre-configured and verified `ghcr-production` environment approval
+described below and explicit publication authorisation. It will
+never be published from `main` as `4.2.0` or `latest`. Kubernetes,
+Helm, Docker Hub, and `nexusq-proxy` remain separate phases.
 
 ## Security model
 
@@ -49,8 +54,10 @@ prepared for the container user before startup, as shown below:
 - Docker Engine with Compose v2.
 - A checkout of this repository.
 
-No registry image is published by this phase; Compose builds
-`nexusq-server:local` from the checkout.
+Until the first authorised GHCR publication, Compose builds
+`nexusq-server:local` from the checkout. After that publication, the
+published-image example in `compose.ghcr.yaml` can be used with a tag
+pinned by digest, as described below.
 
 ## Create local secrets
 
@@ -212,9 +219,154 @@ docker compose run --rm nexusq-server \
 Do not run a second server against the same vault while the Compose
 service is running.
 
+## Published GHCR image (after first authorised release)
+
+The manual workflow `.github/workflows/publish-image.yml` prepares the
+official multi-architecture image:
+
+```text
+ghcr.io/lecodev-26/nexusq-server
+```
+
+Publication rules:
+
+- Manual `workflow_dispatch` only; no automatic publication on push,
+  pull request, or release creation.
+- `dry-run` builds, smoke-tests, scans, and generates SBOMs for native
+  `linux/amd64` and `linux/arm64` with a read-only token, no GHCR
+  login, and no push.
+- `publish` is allowed only from an annotated `vX.Y.Z` tag newer than
+  `4.2.0` whose commit is already an ancestor of `origin/main`, with the
+  Cargo version and published GitHub Release matching,
+  exact confirmation text, and approval through the `ghcr-production`
+  environment **after that environment has been pre-configured and
+  verified as described below**. Declaring `environment: ghcr-production`
+  in YAML does not by itself guarantee manual approval: if the
+  environment does not already exist, GitHub may create it without
+  required reviewers, in which case the approval job could run without
+  the intended human gate.
+- Each architecture is built natively, smoke-tested including vault/TLS
+  persistence, scanned with Trivy, and SBOMed before promotion. The
+  workflow refuses promotion if the pushed platform digest differs from
+  the tested/scanned digest, or if either architecture fails.
+- Final tags are `vX.Y.Z` and `sha-<full-commit-sha>`. Existing semver
+  or sha tags are never overwritten. `latest` moves only for a verified
+  stable release when explicitly requested; prereleases never move it.
+  Movement of `latest` is monotonic: before creating the manifest, the
+  workflow resolves the current `latest` index digest and then inspects
+  only that immutable `<image>@<digest>` reference — never the mutable
+  `latest` tag again — to verify that it contains exactly the
+  `linux/amd64` and `linux/arm64` platform manifests and to read the
+  `org.opencontainers.image.version` label from both platform image
+  configs. This avoids a TOCTOU race if `latest` moves mid-check. Both architectures must report the same
+  stable version, and the candidate version must be strictly newer in
+  semantic-version order. Equal or older candidates are refused. If
+  `latest` does not exist yet, as shown unequivocally by a registry
+  manifest-unknown/404 response, the first assignment is allowed. Any
+  other failure to determine the current digest or version reliably —
+  including missing or inconsistent labels, a prerelease label,
+  unexpected platforms, or registry/auth/network errors — fails closed
+  before the manifest is created.
+- GitHub Artifact Attestations provide build provenance for the
+  multiarch index and SBOM attestations for each platform digest.
+  Cosign and SARIF upload are intentionally not part of v1; scan
+  reports are stored as workflow artifacts.
+
+### Required `ghcr-production` environment protection
+
+Before any `publish` run, a repository administrator must create and
+protect the `ghcr-production` environment in GitHub settings. Do not
+publish while this protection is missing or unverified, and do not claim
+that manual approval is effective until the configuration has been
+checked.
+
+Required configuration:
+
+- The environment `ghcr-production` already exists before the first
+  publish attempt; it must not be left for the workflow to auto-create.
+- At least one required reviewer is configured, so the
+  `publish-approval` job waits for explicit human approval.
+- Deployment branches and tags are restricted to release tags only
+  (for example `v*.*.*`, or the narrowest release-tag pattern GitHub
+  allows for this repository). Branches, including `main`, must not be
+  allowed to deploy to this environment.
+- No environment secrets are required for GHCR publication in v1; the
+  workflow uses the job-scoped `GITHUB_TOKEN` with minimum permissions.
+
+Pre-publish verification checklist:
+
+1. Open repository **Settings → Environments → `ghcr-production`**.
+2. Confirm **Required reviewers** is enabled and names the intended
+   reviewer(s).
+3. Confirm **Deployment branches and tags** allows only release tags
+   and does not allow `main` or other branches.
+4. Record evidence of the check (screenshot or dated checklist note in
+   the release record) before dispatching `publish`.
+5. During the run, confirm the `publish-approval` job actually pauses
+   for reviewer approval. If it does not pause, stop: do not approve or
+   continue publication until the environment protection is fixed and
+   re-verified.
+
+This repository change does not create or modify GitHub environments or
+protections; that configuration is a separate manual administrator step.
+
+### Dry-run validation boundary
+
+Green pull-request CI does **not** mean this manual workflow has been
+executed in `dry-run` mode. The PR checks validate the existing Rust,
+Clippy, Docker/Compose smoke, and audit jobs; they do not dispatch
+`publish-image.yml`.
+
+The first functional dry-run must be dispatched manually from `main`
+after this workflow is merged, using `mode=dry-run`, empty
+`confirm_publish`, and `publish_latest=false`. That run must demonstrate
+native amd64/arm64 build, smoke, scan, and SBOM generation with no GHCR
+login and no push. Only after that dry-run evidence exists should the
+workflow be considered functionally validated; real publication still
+waits for a future release and explicit authorisation.
+
+After the first publication, prefer digest pinning:
+
+```sh
+export NEXUSQ_IMAGE=ghcr.io/lecodev-26/nexusq-server:vX.Y.Z@sha256:<index-digest>
+docker pull "$NEXUSQ_IMAGE"
+docker compose -f compose.ghcr.yaml up -d
+```
+
+Verify provenance before trusting a digest:
+
+```sh
+gh attestation verify \
+  oci://ghcr.io/lecodev-26/nexusq-server@sha256:<index-digest> \
+  --repo lecodev-26/nexus-q
+```
+
+Attestation proves workflow origin for that digest; it does not prove
+the code is vulnerability-free. Keep using the loopback-only Compose
+boundary, file secrets, non-root user, and native TLS model above.
+
+Update by changing `NEXUSQ_IMAGE` to the new verified tag+digest,
+backing up the volume first, then recreating the container. Roll back
+by setting `NEXUSQ_IMAGE` back to the previous verified digest and
+recreating; do not rely on a mutable tag alone. If a published image
+is found unsafe, maintainers should publish an advisory and prefer a
+patch release over silently overwriting a semver tag. Moving `latest`
+back to an older verified digest is an emergency procedure separate
+from this workflow: the monotonic guard deliberately refuses to do it
+by re-running an older release with `publish_latest=true`. Any such
+emergency move requires separate explicit maintainer authorisation,
+records the old and new digests, and should be followed by a newer
+patch release that restores normal monotonic publication.
+
+The first GHCR publication may create the package with private
+visibility. Maintainers must review package visibility and repository
+linkage manually and verify anonymous pull before announcing the image
+as publicly available. This workflow does not change package
+visibility or repository protections.
+
 ## What is intentionally not included
 
-- No GHCR/Docker Hub publication or release workflow.
+- No automatic GHCR publication and no Docker Hub publication.
 - No Kubernetes manifests or Helm chart.
 - No `nexusq-proxy` image or service.
 - No automatic exposure beyond host loopback.

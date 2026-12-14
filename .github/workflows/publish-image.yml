@@ -1,0 +1,805 @@
+name: Publish container image (manual)
+
+# Phase 2b minimum for issue #241.
+#
+# This workflow is manual only. Merging it publishes nothing. A dry-run
+# builds, smoke-tests, scans and SBOMs both native architectures with a
+# read-only token and no registry login/push. Green pull-request CI does
+# not execute this workflow_dispatch dry-run; the first dry-run must be
+# dispatched manually from main after merge. A real publish is allowed
+# only from an annotated release tag for a future release, after the
+# ghcr-production environment approval, and only promotes the exact
+# per-architecture digests that passed smoke test, scan and SBOM.
+#
+# IMPORTANT: declaring `environment: ghcr-production` below does not by
+# itself guarantee manual approval. The environment must be created and
+# protected in GitHub settings before any publish, with required
+# reviewer(s) and deployment restricted to release tags. If it does not
+# exist, GitHub may auto-create it without required reviewers. Do not
+# publish until that protection has been verified; see docs/DOCKER.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run builds/tests only; publish promotes tested digests"
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - publish
+      expected_version:
+        description: "Cargo/release version without leading v, e.g. 4.3.0"
+        required: true
+        type: string
+      publish_latest:
+        description: "Move latest (stable publish only)"
+        required: true
+        default: false
+        type: boolean
+      confirm_publish:
+        description: "Publish only: PUBLISH ghcr.io/lecodev-26/nexusq-server:v<version>"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-image-${{ inputs.mode == 'publish' && 'ghcr' || github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: ghcr.io/lecodev-26/nexusq-server
+  LOCAL_IMAGE: nexusq-server:local
+
+jobs:
+  validate:
+    name: Validate mode, version and ref
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      is_prerelease: ${{ steps.validate.outputs.is_prerelease }}
+      publish_latest_effective: ${{ steps.validate.outputs.publish_latest_effective }}
+      created: ${{ steps.validate.outputs.created }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: recursive
+      - name: Validate inputs and release identity
+        id: validate
+        env:
+          MODE: ${{ inputs.mode }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          PUBLISH_LATEST: ${{ inputs.publish_latest }}
+          CONFIRM_PUBLISH: ${{ inputs.confirm_publish }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess, sys, tomllib
+          from pathlib import Path
+
+          def fail(msg):
+              print(f"::error::{msg}")
+              sys.exit(1)
+
+          mode = os.environ["MODE"]
+          expected = os.environ["EXPECTED_VERSION"].strip()
+          publish_latest = os.environ["PUBLISH_LATEST"] == "true"
+          confirm = os.environ.get("CONFIRM_PUBLISH", "")
+          ref = os.environ["GITHUB_REF"]
+          sha = os.environ["GITHUB_SHA"]
+
+          if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?", expected):
+              fail(f"expected_version is not valid semver: {expected!r}")
+          if "+" in expected:
+              fail("build metadata is not allowed in image release versions")
+          core, _, prerelease = expected.partition("-")
+          is_prerelease = bool(prerelease)
+
+          cargo = tomllib.loads(Path("Cargo.toml").read_text())
+          cargo_version = cargo["workspace"]["package"]["version"]
+          if cargo_version != expected:
+              fail(f"Cargo workspace version {cargo_version} != expected_version {expected}")
+
+          created = subprocess.check_output(
+              ["git", "show", "-s", "--format=%cI", sha], text=True
+          ).strip()
+
+          if mode == "dry-run":
+              if confirm:
+                  fail("confirm_publish must be empty for dry-run")
+              if publish_latest:
+                  fail("publish_latest must be false for dry-run")
+              if ref != "refs/heads/main" and not ref.startswith("refs/tags/v"):
+                  fail("dry-run is allowed only from main or a v* tag")
+              publish_latest_effective = False
+          elif mode == "publish":
+              # The first official image must be a future real release.
+              # Never dress current main up as 4.2.0/latest.
+              if tuple(map(int, core.split("."))) <= (4, 2, 0):
+                  fail("first GHCR publish must be a release newer than 4.2.0")
+              expected_ref = f"refs/tags/v{expected}"
+              if ref != expected_ref:
+                  fail(f"publish is allowed only from {expected_ref}, got {ref}")
+              expected_confirm = f"PUBLISH ghcr.io/lecodev-26/nexusq-server:v{expected}"
+              if confirm != expected_confirm:
+                  fail("confirm_publish does not match the required exact text")
+              if is_prerelease and publish_latest:
+                  fail("prereleases must never move latest")
+              publish_latest_effective = publish_latest and not is_prerelease
+
+              tag_type = subprocess.check_output(
+                  ["git", "cat-file", "-t", expected_ref], text=True
+              ).strip()
+              if tag_type != "tag":
+                  fail("release tag must be annotated")
+              tag_commit = subprocess.check_output(
+                  ["git", "rev-parse", f"{expected_ref}^{{commit}}"], text=True
+              ).strip()
+              if tag_commit != sha:
+                  fail("release tag does not point at the workflow commit")
+
+              # The release commit must already be integrated into main.
+              # This runs in validate, before the environment approval job
+              # and before any job receives publication permissions.
+              fetch_main = subprocess.run(
+                  ["git", "fetch", "--no-tags", "origin",
+                   "+refs/heads/main:refs/remotes/origin/main"],
+                  text=True, capture_output=True,
+              )
+              if fetch_main.returncode != 0:
+                  fail("could not fetch origin/main to verify release ancestry")
+              ancestor = subprocess.run(
+                  ["git", "merge-base", "--is-ancestor", sha,
+                   "refs/remotes/origin/main"],
+                  text=True, capture_output=True,
+              )
+              if ancestor.returncode == 1:
+                  fail("release commit is not an ancestor of origin/main")
+              if ancestor.returncode != 0:
+                  fail("could not verify release commit ancestry against origin/main")
+
+              # A published GitHub Release for the same tag must already exist.
+              release = subprocess.run(
+                  ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/v{expected}",
+                   "--jq", "[.draft, .prerelease] | @tsv"],
+                  text=True, capture_output=True,
+              )
+              if release.returncode != 0:
+                  fail("published GitHub Release for this tag was not found")
+              draft, release_prerelease = release.stdout.strip().split("\t")
+              if draft == "true":
+                  fail("GitHub Release is still a draft")
+              if (release_prerelease == "true") != is_prerelease:
+                  fail("GitHub Release prerelease flag does not match version")
+          else:
+              fail(f"unknown mode {mode!r}")
+
+          out = Path(os.environ["GITHUB_OUTPUT"])
+          with out.open("a") as fh:
+              fh.write(f"version={expected}\n")
+              fh.write(f"is_prerelease={str(is_prerelease).lower()}\n")
+              fh.write(f"publish_latest_effective={str(publish_latest_effective).lower()}\n")
+              fh.write(f"created={created}\n")
+
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with summary.open("a") as fh:
+              fh.write("## Container image workflow\n\n")
+              fh.write(f"- Mode: `{mode}`\n- Ref: `{ref}`\n- Commit: `{sha}`\n")
+              fh.write(f"- Version: `{expected}`\n")
+              if mode == "dry-run":
+                  fh.write("- Registry login: **none**\n- Push: **none**\n- Tags created: **none**\n")
+              else:
+                  fh.write(f"- Tags to create: `v{expected}`, `sha-{sha}`")
+                  fh.write(", `latest`\n" if publish_latest_effective else "\n")
+          PY
+
+  build-dry-run:
+    name: Dry-run ${{ matrix.platform }} (no login, no push)
+    if: inputs.mode == 'dry-run'
+    needs: validate
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+            uname: x86_64
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            uname: aarch64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build local image only
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          push: false
+          tags: ${{ env.LOCAL_IMAGE }}
+          build-args: |
+            IMAGE_VERSION=${{ needs.validate.outputs.version }}-dry-run
+            IMAGE_REVISION=${{ github.sha }}
+            IMAGE_CREATED=${{ needs.validate.outputs.created }}
+          cache-from: type=gha,scope=nexusq-server-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=nexusq-server-${{ matrix.arch }}
+          provenance: false
+          sbom: false
+      - name: Verify native architecture and non-root user
+        run: |
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$LOCAL_IMAGE")" = "${{ matrix.platform }}"
+          test "$(docker run --rm --entrypoint uname "$LOCAL_IMAGE" -m)" = "${{ matrix.uname }}"
+          test "$(docker image inspect --format '{{.Config.User}}' "$LOCAL_IMAGE")" = "10001:10001"
+          echo "Dry-run digest (local only): ${{ steps.build.outputs.digest }}"
+          echo "No GHCR login was performed and no push was configured." >> "$GITHUB_STEP_SUMMARY"
+      - name: Compose smoke and persistence test
+        run: deploy/docker/smoke-test.sh
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.LOCAL_IMAGE }}
+          format: cyclonedx-json
+          output-file: sbom-linux-${{ matrix.arch }}.cdx.json
+          upload-artifact: false
+          dependency-snapshot: false
+      - name: Scan image (HIGH/CRITICAL with fixes block)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.LOCAL_IMAGE }}
+          format: json
+          output: trivy-linux-${{ matrix.arch }}.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          vuln-type: os,library
+          exit-code: "1"
+      - name: Upload SBOM and scan report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dry-run-evidence-linux-${{ matrix.arch }}
+          path: |
+            sbom-linux-${{ matrix.arch }}.cdx.json
+            trivy-linux-${{ matrix.arch }}.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  publish-approval:
+    name: GHCR production approval
+    if: inputs.mode == 'publish'
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ghcr-production
+    permissions:
+      contents: read
+    steps:
+      - name: Record approved publish identity
+        run: |
+          echo "Approved to publish ${IMAGE_NAME}:v${{ needs.validate.outputs.version }} from ${GITHUB_REF} at ${GITHUB_SHA}."
+          echo "Environment approval recorded for publish." >> "$GITHUB_STEP_SUMMARY"
+
+  build-publish:
+    name: Build/test/push digest ${{ matrix.platform }}
+    if: inputs.mode == 'publish'
+    needs: [validate, publish-approval]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+            uname: x86_64
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            uname: aarch64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build local candidate image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          push: false
+          tags: ${{ env.LOCAL_IMAGE }}
+          build-args: |
+            IMAGE_VERSION=${{ needs.validate.outputs.version }}
+            IMAGE_REVISION=${{ github.sha }}
+            IMAGE_CREATED=${{ needs.validate.outputs.created }}
+          cache-from: type=gha,scope=nexusq-server-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=nexusq-server-${{ matrix.arch }}
+          provenance: false
+          sbom: false
+      - name: Verify native architecture and non-root user
+        run: |
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$LOCAL_IMAGE")" = "${{ matrix.platform }}"
+          test "$(docker run --rm --entrypoint uname "$LOCAL_IMAGE" -m)" = "${{ matrix.uname }}"
+          test "$(docker image inspect --format '{{.Config.User}}' "$LOCAL_IMAGE")" = "10001:10001"
+      - name: Compose smoke and persistence test
+        run: deploy/docker/smoke-test.sh
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.LOCAL_IMAGE }}
+          format: cyclonedx-json
+          output-file: sbom-linux-${{ matrix.arch }}.cdx.json
+          upload-artifact: false
+          dependency-snapshot: false
+      - name: Scan image (HIGH/CRITICAL with fixes block)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.LOCAL_IMAGE }}
+          format: json
+          output: trivy-linux-${{ matrix.arch }}.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          vuln-type: os,library
+          exit-code: "1"
+      - name: Upload SBOM and scan report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publish-evidence-linux-${{ matrix.arch }}
+          path: |
+            sbom-linux-${{ matrix.arch }}.cdx.json
+            trivy-linux-${{ matrix.arch }}.json
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Log in to GHCR only after tests pass
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push tested candidate by digest only
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          build-args: |
+            IMAGE_VERSION=${{ needs.validate.outputs.version }}
+            IMAGE_REVISION=${{ github.sha }}
+            IMAGE_CREATED=${{ needs.validate.outputs.created }}
+          cache-from: type=gha,scope=nexusq-server-${{ matrix.arch }}
+          provenance: false
+          sbom: false
+      - name: Require pushed digest to equal tested digest
+        env:
+          TESTED_DIGEST: ${{ steps.build.outputs.digest }}
+          PUSHED_DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          if [ -z "$TESTED_DIGEST" ] || [ "$TESTED_DIGEST" != "$PUSHED_DIGEST" ]; then
+            echo "::error::Pushed digest $PUSHED_DIGEST != tested/scanned digest $TESTED_DIGEST; refusing promotion."
+            exit 1
+          fi
+          mkdir -p digests
+          printf '%s' "$PUSHED_DIGEST" > "digests/linux-${{ matrix.arch }}.digest"
+          echo "${{ matrix.platform }} tested/pushed digest: $PUSHED_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload platform digest and SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: platform-linux-${{ matrix.arch }}
+          path: |
+            digests/linux-${{ matrix.arch }}.digest
+            sbom-linux-${{ matrix.arch }}.cdx.json
+          if-no-files-found: error
+          retention-days: 90
+
+  manifest-and-attest:
+    name: Create multiarch manifest and attestations
+    if: inputs.mode == 'publish'
+    needs: [validate, build-publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      index_digest: ${{ steps.manifest.outputs.index_digest }}
+      amd64_digest: ${{ steps.digests.outputs.amd64_digest }}
+      arm64_digest: ${{ steps.digests.outputs.arm64_digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Download platform digests and SBOMs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: platform-linux-*
+          path: platform-artifacts
+          merge-multiple: true
+      - name: Read and validate platform digests
+        id: digests
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          from pathlib import Path
+          digests = {}
+          for arch in ("amd64", "arm64"):
+              path = Path(f"platform-artifacts/digests/linux-{arch}.digest")
+              if not path.is_file():
+                  # download-artifact may preserve per-artifact directories
+                  matches = list(Path("platform-artifacts").rglob(f"linux-{arch}.digest"))
+                  if len(matches) != 1:
+                      print(f"::error::expected exactly one digest file for {arch}")
+                      sys.exit(1)
+                  path = matches[0]
+              digest = path.read_text().strip()
+              if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                  print(f"::error::invalid digest for {arch}: {digest!r}")
+                  sys.exit(1)
+              digests[arch] = digest
+          if digests["amd64"] == digests["arm64"]:
+              print("::error::platform digests must differ")
+              sys.exit(1)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"amd64_digest={digests['amd64']}\n")
+              fh.write(f"arm64_digest={digests['arm64']}\n")
+          PY
+      - name: Refuse to overwrite existing semver or sha tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+          version = os.environ["VERSION"]
+          sha = os.environ["GITHUB_SHA"]
+          forbidden = {f"v{version}", f"sha-{sha}"}
+          result = subprocess.run(
+              ["gh", "api", "--paginate",
+               "users/lecodev-26/packages/container/nexusq-server/versions?per_page=100"],
+              text=True, capture_output=True,
+          )
+          if result.returncode != 0:
+              if "404" in result.stderr or "Not Found" in result.stderr:
+                  print("GHCR package does not exist yet; no tags to overwrite.")
+                  sys.exit(0)
+              print(result.stderr, file=sys.stderr)
+              print("::error::could not verify existing GHCR tags; failing closed")
+              sys.exit(1)
+          # --paginate emits one JSON array per page; parse incrementally.
+          decoder = json.JSONDecoder()
+          text = result.stdout.strip()
+          idx = 0
+          existing = set()
+          while idx < len(text):
+              page, end = decoder.raw_decode(text, idx)
+              idx = end
+              while idx < len(text) and text[idx].isspace():
+                  idx += 1
+              for item in page:
+                  tags = item.get("metadata", {}).get("container", {}).get("tags", [])
+                  existing.update(tags)
+          clash = forbidden & existing
+          if clash:
+              print(f"::error::refusing to overwrite existing GHCR tag(s): {sorted(clash)}")
+              sys.exit(1)
+          print("No existing semver/sha tag would be overwritten.")
+          PY
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Verify platform digests before manifest
+        env:
+          AMD64_DIGEST: ${{ steps.digests.outputs.amd64_digest }}
+          ARM64_DIGEST: ${{ steps.digests.outputs.arm64_digest }}
+        run: |
+          docker buildx imagetools inspect "${IMAGE_NAME}@${AMD64_DIGEST}" >/dev/null
+          docker buildx imagetools inspect "${IMAGE_NAME}@${ARM64_DIGEST}" >/dev/null
+      - name: Enforce monotonic latest before manifest creation
+        if: needs.validate.outputs.publish_latest_effective == 'true'
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+          image = os.environ["IMAGE_NAME"]
+          candidate_text = os.environ["VERSION"]
+          stable_re = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+          def parse_stable(text, what):
+              # Image labels written by this workflow omit the leading v.
+              # Accepting one optional v is harmless; anything else,
+              # including prerelease/build metadata, fails closed here.
+              normalized = text[1:] if text.startswith("v") else text
+              match = stable_re.fullmatch(normalized)
+              if not match:
+                  fail(f"{what} is not a stable semantic version: {text!r}")
+              return tuple(int(part) for part in match.groups()), normalized
+
+          candidate, candidate_normalized = parse_stable(candidate_text, "candidate version")
+          latest_ref = f"{image}:latest"
+
+          def inspect(args, ref):
+              return subprocess.run(
+                  ["docker", "buildx", "imagetools", "inspect", *args, ref],
+                  text=True, capture_output=True,
+              )
+
+          digest_result = inspect(["--format", "{{.Manifest.Digest}}"], latest_ref)
+          if digest_result.returncode != 0:
+              stderr = digest_result.stderr.strip()
+              lowered = stderr.lower()
+              # Only an unequivocal registry response that the manifest/tag
+              # does not exist permits the first latest assignment. Auth,
+              # network, parse, and all other errors fail closed.
+              if "manifest unknown" in lowered or "name unknown" in lowered or "404" in lowered:
+                  print("No existing latest tag found; first latest assignment is allowed.")
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+                      fh.write("- Latest monotonic check: no existing `latest`; first assignment allowed.\n")
+                  sys.exit(0)
+              print(stderr, file=sys.stderr)
+              fail("could not determine current latest digest; failing closed")
+
+          current_digest = digest_result.stdout.strip()
+          if not re.fullmatch(r"sha256:[0-9a-f]{64}", current_digest):
+              fail(f"invalid current latest digest: {current_digest!r}")
+          # From here on, inspect only the immutable digest reference.
+          # Re-resolving the mutable latest tag for the raw index or OCI
+          # configs would be a TOCTOU race if latest moved mid-check.
+          current_ref = f"{image}@{current_digest}"
+
+          raw_result = inspect(["--raw"], current_ref)
+          if raw_result.returncode != 0:
+              print(raw_result.stderr.strip(), file=sys.stderr)
+              fail("could not inspect current latest index; failing closed")
+          try:
+              index = json.loads(raw_result.stdout)
+          except json.JSONDecodeError:
+              fail("current latest index is not valid JSON; failing closed")
+
+          platforms = {}
+          for manifest in index.get("manifests", []):
+              platform = manifest.get("platform") or {}
+              os_name = platform.get("os")
+              arch = platform.get("architecture")
+              if os_name == "unknown" and arch == "unknown":
+                  continue  # attestation manifest
+              key = f"{os_name}/{arch}"
+              digest = manifest.get("digest", "")
+              if key in platforms:
+                  fail(f"current latest contains duplicate platform {key}; failing closed")
+              if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                  fail(f"current latest platform {key} has invalid digest; failing closed")
+              platforms[key] = digest
+          if set(platforms) != {"linux/amd64", "linux/arm64"}:
+              fail(f"current latest platforms are not exactly amd64/arm64: {sorted(platforms)}")
+          if platforms["linux/amd64"] == platforms["linux/arm64"]:
+              fail("current latest platform digests must differ; failing closed")
+
+          image_result = inspect(["--format", "{{json .Image}}"], current_ref)
+          if image_result.returncode != 0:
+              print(image_result.stderr.strip(), file=sys.stderr)
+              fail("could not inspect current latest image configs; failing closed")
+          try:
+              images = json.loads(image_result.stdout)
+          except json.JSONDecodeError:
+              fail("current latest image config output is not valid JSON; failing closed")
+          if not isinstance(images, dict):
+              fail("current latest image config output is not a platform map; failing closed")
+
+          versions = {}
+          for platform in ("linux/amd64", "linux/arm64"):
+              config = images.get(platform)
+              if not isinstance(config, dict):
+                  fail(f"current latest has no image config for {platform}; failing closed")
+              inner = config.get("config") or config.get("Config") or {}
+              labels = inner.get("Labels") or inner.get("labels") or {}
+              if not isinstance(labels, dict):
+                  fail(f"current latest labels for {platform} are invalid; failing closed")
+              if labels.get("org.opencontainers.image.source") != "https://github.com/lecodev-26/nexus-q":
+                  fail(f"current latest source label for {platform} is missing or unexpected; failing closed")
+              label_version = labels.get("org.opencontainers.image.version")
+              if not isinstance(label_version, str) or not label_version:
+                  fail(f"current latest version label for {platform} is missing; failing closed")
+              versions[platform] = parse_stable(label_version, f"current latest version for {platform}")
+
+          if versions["linux/amd64"] != versions["linux/arm64"]:
+              fail("current latest architectures report different versions; failing closed")
+          current, current_normalized = versions["linux/amd64"]
+          if candidate <= current:
+              fail(
+                  "refusing to move latest backwards or sideways: "
+                  f"candidate v{candidate_normalized} is not newer than current latest "
+                  f"v{current_normalized} ({current_digest})"
+              )
+          print(
+              f"Latest monotonic check passed: v{current_normalized} ({current_digest}) "
+              f"-> v{candidate_normalized}."
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write(
+                  f"- Latest monotonic check: current `v{current_normalized}` "
+                  f"(`{current_digest}`) -> candidate `v{candidate_normalized}`.\n"
+              )
+          PY
+      - name: Create multiarch index and final tags
+        id: manifest
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          PUBLISH_LATEST: ${{ needs.validate.outputs.publish_latest_effective }}
+          AMD64_DIGEST: ${{ steps.digests.outputs.amd64_digest }}
+          ARM64_DIGEST: ${{ steps.digests.outputs.arm64_digest }}
+        run: |
+          tags=(-t "${IMAGE_NAME}:v${VERSION}" -t "${IMAGE_NAME}:sha-${GITHUB_SHA}")
+          if [ "$PUBLISH_LATEST" = "true" ]; then
+            tags+=(-t "${IMAGE_NAME}:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" \
+            --metadata-file manifest-metadata.json \
+            "${IMAGE_NAME}@${AMD64_DIGEST}" \
+            "${IMAGE_NAME}@${ARM64_DIGEST}"
+          index_digest="$(python3 -c 'import json; print(json.load(open("manifest-metadata.json"))["containerimage.digest"])')"
+          if ! printf '%s' "$index_digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+            echo "::error::invalid index digest: $index_digest"
+            exit 1
+          fi
+          echo "index_digest=$index_digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Published image"
+            echo "- Index: \`${IMAGE_NAME}@${index_digest}\`"
+            echo "- amd64: \`${AMD64_DIGEST}\`"
+            echo "- arm64: \`${ARM64_DIGEST}\`"
+            echo "- Tags: \`v${VERSION}\`, \`sha-${GITHUB_SHA}\`"
+            if [ "$PUBLISH_LATEST" = "true" ]; then echo "- Latest moved: yes"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify index contains exactly amd64 and arm64
+        env:
+          INDEX_DIGEST: ${{ steps.manifest.outputs.index_digest }}
+        run: |
+          docker buildx imagetools inspect --raw "${IMAGE_NAME}@${INDEX_DIGEST}" > index.json
+          python3 - <<'PY'
+          import json, sys
+          index = json.load(open("index.json"))
+          platforms = []
+          for manifest in index.get("manifests", []):
+              platform = manifest.get("platform", {})
+              os_name, arch = platform.get("os"), platform.get("architecture")
+              if os_name == "unknown" and arch == "unknown":
+                  continue  # attestation manifests
+              platforms.append(f"{os_name}/{arch}")
+          if sorted(platforms) != ["linux/amd64", "linux/arm64"]:
+              print(f"::error::unexpected index platforms: {platforms}")
+              sys.exit(1)
+          print("Index platforms verified:", platforms)
+          PY
+      - name: Attest build provenance for index
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.manifest.outputs.index_digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Locate platform SBOMs
+        id: sboms
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          from pathlib import Path
+          outputs = {}
+          for arch in ("amd64", "arm64"):
+              matches = list(Path("platform-artifacts").rglob(f"sbom-linux-{arch}.cdx.json"))
+              if len(matches) != 1:
+                  print(f"::error::expected exactly one SBOM for {arch}")
+                  sys.exit(1)
+              outputs[arch] = str(matches[0])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"amd64_sbom={outputs['amd64']}\n")
+              fh.write(f"arm64_sbom={outputs['arm64']}\n")
+          PY
+      - name: Attest amd64 SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.digests.outputs.amd64_digest }}
+          sbom-path: ${{ steps.sboms.outputs.amd64_sbom }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest arm64 SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.digests.outputs.arm64_digest }}
+          sbom-path: ${{ steps.sboms.outputs.arm64_sbom }}
+          push-to-registry: true
+          create-storage-record: false
+
+  verify-published:
+    name: Verify published index by digest
+    if: inputs.mode == 'publish'
+    needs: [validate, manifest-and-attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GHCR for verification pull
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Inspect tags and pull exact index digest
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          PUBLISH_LATEST: ${{ needs.validate.outputs.publish_latest_effective }}
+          INDEX_DIGEST: ${{ needs.manifest-and-attest.outputs.index_digest }}
+        run: |
+          docker buildx imagetools inspect "${IMAGE_NAME}:v${VERSION}"
+          docker buildx imagetools inspect "${IMAGE_NAME}:sha-${GITHUB_SHA}"
+          if [ "$PUBLISH_LATEST" = "true" ]; then
+            latest_digest="$(docker buildx imagetools inspect "${IMAGE_NAME}:latest" --format '{{.Manifest.Digest}}')"
+            test "$latest_digest" = "$INDEX_DIGEST"
+          fi
+          docker pull "${IMAGE_NAME}@${INDEX_DIGEST}"
+          docker tag "${IMAGE_NAME}@${INDEX_DIGEST}" "$LOCAL_IMAGE"
+      - name: Smoke test published digest
+        run: deploy/docker/smoke-test.sh
+      - name: Verify provenance attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INDEX_DIGEST: ${{ needs.manifest-and-attest.outputs.index_digest }}
+        run: |
+          gh attestation verify "oci://${IMAGE_NAME}@${INDEX_DIGEST}" \
+            --repo "${GITHUB_REPOSITORY}"
+          {
+            echo "## Verification"
+            echo "- Published index verified by digest: \`${INDEX_DIGEST}\`"
+            echo "- If this was the first publish, package visibility must still be reviewed manually before announcing anonymous pull."
+          } >> "$GITHUB_STEP_SUMMARY"

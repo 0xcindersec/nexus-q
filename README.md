@@ -417,7 +417,7 @@ cargo build --workspace --release
 ./deploy/package-release.sh
 ```
 
-The generated archive contains the CLI, server, non-secret configuration example, deployment documentation, and SHA-256 manifests. It does not contain production tokens, vaults, private keys, or logs. For server installation and operations see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), [`docs/DOCKER.md`](docs/DOCKER.md), and [`docs/SERVER.md`](docs/SERVER.md).
+The generated archive contains the CLI, server, non-secret configuration example, deployment documentation, and SHA-256 manifests. It does not contain production tokens, vaults, private keys, or logs. For server installation and operations see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), [`docs/DOCKER.md`](docs/DOCKER.md), and [`docs/SERVER.md`](docs/SERVER.md). The Docker guide covers local Compose today and the prepared manual GHCR workflow; the first official `ghcr.io/lecodev-26/nexusq-server` image is deferred to a future real release and explicit publication authorisation, so do not assume a published image exists yet.
 
 ## Installation
 
