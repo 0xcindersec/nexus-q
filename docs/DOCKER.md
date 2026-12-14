@@ -7,8 +7,9 @@ GHCR publication workflow prepared in phase 2b.
 
 Merging the phase 2b workflow does **not** publish an image. The first
 official image, `ghcr.io/lecodev-26/nexusq-server`, will be published
-only with a future real release, from its annotated tag, after manual
-environment approval and explicit publication authorisation. It will
+only with a future real release, from its annotated tag, after the
+pre-configured and verified `ghcr-production` environment approval
+described below and explicit publication authorisation. It will
 never be published from `main` as `4.2.0` or `latest`. Kubernetes,
 Helm, Docker Hub, and `nexusq-proxy` remain separate phases.
 
@@ -236,7 +237,13 @@ Publication rules:
   login, and no push.
 - `publish` is allowed only from an annotated `vX.Y.Z` tag newer than
   `4.2.0`, with the Cargo version and published GitHub Release matching,
-  exact confirmation text, and `ghcr-production` environment approval.
+  exact confirmation text, and approval through the `ghcr-production`
+  environment **after that environment has been pre-configured and
+  verified as described below**. Declaring `environment: ghcr-production`
+  in YAML does not by itself guarantee manual approval: if the
+  environment does not already exist, GitHub may create it without
+  required reviewers, in which case the approval job could run without
+  the intended human gate.
 - Each architecture is built natively, smoke-tested including vault/TLS
   persistence, scanned with Trivy, and SBOMed before promotion. The
   workflow refuses promotion if the pushed platform digest differs from
@@ -248,6 +255,59 @@ Publication rules:
   multiarch index and SBOM attestations for each platform digest.
   Cosign and SARIF upload are intentionally not part of v1; scan
   reports are stored as workflow artifacts.
+
+### Required `ghcr-production` environment protection
+
+Before any `publish` run, a repository administrator must create and
+protect the `ghcr-production` environment in GitHub settings. Do not
+publish while this protection is missing or unverified, and do not claim
+that manual approval is effective until the configuration has been
+checked.
+
+Required configuration:
+
+- The environment `ghcr-production` already exists before the first
+  publish attempt; it must not be left for the workflow to auto-create.
+- At least one required reviewer is configured, so the
+  `publish-approval` job waits for explicit human approval.
+- Deployment branches and tags are restricted to release tags only
+  (for example `v*.*.*`, or the narrowest release-tag pattern GitHub
+  allows for this repository). Branches, including `main`, must not be
+  allowed to deploy to this environment.
+- No environment secrets are required for GHCR publication in v1; the
+  workflow uses the job-scoped `GITHUB_TOKEN` with minimum permissions.
+
+Pre-publish verification checklist:
+
+1. Open repository **Settings → Environments → `ghcr-production`**.
+2. Confirm **Required reviewers** is enabled and names the intended
+   reviewer(s).
+3. Confirm **Deployment branches and tags** allows only release tags
+   and does not allow `main` or other branches.
+4. Record evidence of the check (screenshot or dated checklist note in
+   the release record) before dispatching `publish`.
+5. During the run, confirm the `publish-approval` job actually pauses
+   for reviewer approval. If it does not pause, stop: do not approve or
+   continue publication until the environment protection is fixed and
+   re-verified.
+
+This repository change does not create or modify GitHub environments or
+protections; that configuration is a separate manual administrator step.
+
+### Dry-run validation boundary
+
+Green pull-request CI does **not** mean this manual workflow has been
+executed in `dry-run` mode. The PR checks validate the existing Rust,
+Clippy, Docker/Compose smoke, and audit jobs; they do not dispatch
+`publish-image.yml`.
+
+The first functional dry-run must be dispatched manually from `main`
+after this workflow is merged, using `mode=dry-run`, empty
+`confirm_publish`, and `publish_latest=false`. That run must demonstrate
+native amd64/arm64 build, smoke, scan, and SBOM generation with no GHCR
+login and no push. Only after that dry-run evidence exists should the
+workflow be considered functionally validated; real publication still
+waits for a future release and explicit authorisation.
 
 After the first publication, prefer digest pinning:
 

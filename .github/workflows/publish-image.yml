@@ -4,10 +4,19 @@ name: Publish container image (manual)
 #
 # This workflow is manual only. Merging it publishes nothing. A dry-run
 # builds, smoke-tests, scans and SBOMs both native architectures with a
-# read-only token and no registry login/push. A real publish is allowed
+# read-only token and no registry login/push. Green pull-request CI does
+# not execute this workflow_dispatch dry-run; the first dry-run must be
+# dispatched manually from main after merge. A real publish is allowed
 # only from an annotated release tag for a future release, after the
 # ghcr-production environment approval, and only promotes the exact
 # per-architecture digests that passed smoke test, scan and SBOM.
+#
+# IMPORTANT: declaring `environment: ghcr-production` below does not by
+# itself guarantee manual approval. The environment must be created and
+# protected in GitHub settings before any publish, with required
+# reviewer(s) and deployment restricted to release tags. If it does not
+# exist, GitHub may auto-create it without required reviewers. Do not
+# publish until that protection has been verified; see docs/DOCKER.md.
 
 on:
   workflow_dispatch:
