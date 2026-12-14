@@ -12,8 +12,8 @@
 # pins the expected Debian 12 archive/security primary and signing
 # subkey fingerprints, and requires each InRelease signature to come
 # from the expected signing subkey. Any missing tool/keyring, unknown
-# fingerprint, bad signature, wrong signer or wrong codename fails
-# closed with no identifier printed.
+# fingerprint, bad/expired/revoked signature, wrong signer or wrong
+# codename fails closed with no identifier printed.
 #
 # Passing the identifier as a Docker build argument invalidates the
 # runtime apt layer exactly when Debian publishes updated signed
@@ -24,6 +24,8 @@
 set -eu
 
 keyring="${DEBIAN_ARCHIVE_KEYRING:-/usr/share/keyrings/debian-archive-keyring.gpg}"
+script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+gpg_checker="$script_dir/apt-gpg-check.sh"
 
 # Official Debian 12/bookworm archive keys, announced by Debian:
 # https://lists.debian.org/debian-devel-announce/2023/03/msg00001.html
@@ -43,6 +45,7 @@ for tool in curl gpg gpgv sha256sum; do
 done
 
 test -r "$keyring" || fail "Debian archive keyring not readable: $keyring (install the debian-archive-keyring package through your OS package manager)"
+test -x "$gpg_checker" || fail "GnuPG checker not executable: $gpg_checker"
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT INT TERM
@@ -52,11 +55,12 @@ trap 'rm -rf "$tmp_dir"' EXIT INT TERM
 # additionally fails closed if that keyring is stale, substituted, or
 # does not contain the Debian 12 keys this image relies on.
 keyring_fprs="$tmp_dir/keyring-fingerprints"
-gpg --batch --quiet --show-keys --with-colons --with-fingerprint \
-    "$keyring" >"$tmp_dir/keyring-list" \
+# apt-gpg-check.sh passes both --with-fingerprint and
+# --with-subkey-fingerprint explicitly, so primary and signing-subkey
+# fingerprints are enumerated on every supported GnuPG version. All
+# four pinned fingerprints below must actually be present.
+"$gpg_checker" fingerprints "$keyring" >"$keyring_fprs" \
     || fail "could not read Debian archive keyring: $keyring"
-awk -F: '$1 == "fpr" { print $10 }' "$tmp_dir/keyring-list" \
-    >"$keyring_fprs"
 for expected_fpr in \
     "$archive_primary_fpr" \
     "$archive_signing_fpr" \
@@ -68,17 +72,19 @@ do
 done
 
 for entry in \
-    "bookworm https://deb.debian.org/debian/dists/bookworm/InRelease $archive_signing_fpr" \
-    "bookworm-security https://security.debian.org/debian-security/dists/bookworm-security/InRelease $security_signing_fpr" \
-    "bookworm-updates https://deb.debian.org/debian/dists/bookworm-updates/InRelease $archive_signing_fpr"
+    "bookworm https://deb.debian.org/debian/dists/bookworm/InRelease $archive_signing_fpr $archive_primary_fpr" \
+    "bookworm-security https://security.debian.org/debian-security/dists/bookworm-security/InRelease $security_signing_fpr $security_primary_fpr" \
+    "bookworm-updates https://deb.debian.org/debian/dists/bookworm-updates/InRelease $archive_signing_fpr $archive_primary_fpr"
 do
     # Intentional word splitting: each entry is
-    # "<suite> <url> <expected-signing-fingerprint>".
+    # "<suite> <url> <expected-signing-fingerprint>
+    #  <expected-primary-fingerprint>".
     # shellcheck disable=SC2086
     set -- $entry
     suite="$1"
     url="$2"
     expected_signer="$3"
+    expected_primary="$4"
     inrelease_file="$tmp_dir/$suite.InRelease"
     status_file="$tmp_dir/$suite.gpgv-status"
 
@@ -96,22 +102,23 @@ do
     # (for example the next release's archive key and the stable
     # release key) that an older installed keyring may not contain.
     # Those extra signatures do not weaken the expected Debian 12
-    # signature, so do not rely on gpgv's aggregate exit code alone:
-    # require a VALIDSIG from the exact expected signing subkey and
-    # reject any BADSIG. Missing/expired/revoked expected signatures
-    # produce no such VALIDSIG and therefore fail closed.
+    # signature, so do not rely on gpgv's aggregate exit code alone.
+    # apt-gpg-check.sh parses the status transcript by signer/primary
+    # key ID: it requires a current VALIDSIG from the exact expected
+    # signing subkey for the exact expected primary, rejects any
+    # BADSIG, and rejects EXPKEYSIG/REVKEYSIG/EXPSIG/ERRSIG or
+    # KEYEXPIRED/KEYREVOKED associated with the expected signer or
+    # primary. VALIDSIG alone is not accepted, because GnuPG can emit
+    # it together with expired/revoked states. Extra signatures are
+    # tolerated only when the expected signature itself passes those
+    # checks.
     gpgv --keyring "$keyring" --status-fd 3 \
         "$inrelease_file" 3>"$status_file" \
         2>"$tmp_dir/$suite.gpgv-log" || true
-    if grep -q '^\[GNUPG:\] BADSIG ' "$status_file"; then
+    if ! "$gpg_checker" status "$status_file" \
+        "$expected_signer" "$expected_primary"; then
         cat "$tmp_dir/$suite.gpgv-log" >&2 || true
-        fail "bad signature in $suite InRelease"
-    fi
-    awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $3 }' \
-        "$status_file" >"$tmp_dir/$suite.signers"
-    if ! grep -qx "$expected_signer" "$tmp_dir/$suite.signers"; then
-        cat "$tmp_dir/$suite.gpgv-log" >&2 || true
-        fail "expected signer $expected_signer did not validly sign $suite InRelease"
+        fail "expected signer $expected_signer did not provide a valid, current, unrevoked signature for $suite InRelease"
     fi
 
     # Only now inspect signed fields. Codename equals the suite name

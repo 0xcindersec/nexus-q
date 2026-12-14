@@ -81,6 +81,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends debian-archive-keyring
+          deploy/docker/apt-gpg-check.test.sh
       - name: Resolve Debian apt security index identifier
         id: apt-index
         # Public Debian metadata only: no registry login, no push. The

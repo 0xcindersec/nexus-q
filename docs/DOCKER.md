@@ -75,9 +75,17 @@ already be installed through a trusted OS package
 (`debian-archive-keyring` from Ubuntu's signed repositories in GitHub
 Actions, or Debian's own package locally); the script never downloads
 a trust key. It pins the expected Debian 12 archive/security primary
-and signing-subkey fingerprints, requires a valid signature from the
-expected signing subkey for each suite, rejects bad signatures, and
-fails closed if the keyring or verification is unavailable. Only then
+and signing-subkey fingerprints, explicitly enumerates subkey
+fingerprints with `--with-subkey-fingerprint`, and requires all four
+pinned fingerprints to be present in the installed keyring. For each
+suite it requires a current `VALIDSIG` from the expected signing
+subkey for the expected primary and rejects any `BADSIG` plus
+`EXPKEYSIG`, `REVKEYSIG`, `EXPSIG`, `ERRSIG`, `KEYEXPIRED`, or
+`KEYREVOKED` associated with that signer or primary; `VALIDSIG` alone
+is not accepted, because GnuPG can emit it together with expired or
+revoked states. Additional signatures from other keys are tolerated
+only when the expected Debian 12 signature itself passes those checks.
+It fails closed if the keyring or verification is unavailable. Only then
 does it verify codenames and print a SHA-256 identifier over the
 verified `InRelease` files. CI and the manual image workflow pass it
 as the `APT_SECURITY_INDEX_ID` build argument; the `Dockerfile`
