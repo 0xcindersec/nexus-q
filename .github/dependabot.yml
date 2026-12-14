@@ -10,17 +10,29 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    # Temporary limit during the one-by-one major-update split
+    # replacing grouped PR #282; revisit after that sequence.
+    open-pull-requests-limit: 1
     labels:
       - "dependencies"
       - "ci"
     ignore:
       - dependency-name: "dtolnay/rust-toolchain"
+      # Historical v4.2.0 workflow must remain intact; do not
+      # propose attest-build-provenance updates for it.
+      - dependency-name: "actions/attest-build-provenance"
     groups:
+      # Group only minor/patch updates. Major updates stay as
+      # individual PRs, one action family at a time.
       official-actions:
         patterns:
           - "actions/*"
           - "docker/*"
+        exclude-patterns:
+          - "actions/attest-build-provenance"
+        update-types:
+          - "minor"
+          - "patch"
   # Docker builder compiler updates are deliberate policy changes.
   # Allow only patch/digest visibility within the approved line;
   # minor/major Rust jumps must go through the toolchain review.
