@@ -74,13 +74,22 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           submodules: recursive
+      - name: Install Debian archive keyring for verified apt metadata
+        # The keyring arrives through Ubuntu's signed apt repositories.
+        # The script additionally pins the Debian 12 fingerprints and
+        # fails closed if verification is unavailable.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends debian-archive-keyring
       - name: Resolve Debian apt security index identifier
         id: apt-index
         # Public Debian metadata only: no registry login, no push. The
-        # identifier changes only when the signed bookworm /
-        # bookworm-updates / bookworm-security Release indices change,
-        # and is passed as a build argument so BuildKit cannot reuse
-        # a stale runtime apt layer after a security update.
+        # identifier is derived only from bookworm / bookworm-updates /
+        # bookworm-security InRelease files whose signatures verify
+        # against the installed Debian archive keyring and expected
+        # Debian 12 signing subkeys. It is passed as a build argument
+        # so BuildKit cannot reuse a stale runtime apt layer after a
+        # security update.
         run: |
           apt_security_index_id="$(deploy/docker/apt-security-index-id.sh)"
           case "$apt_security_index_id" in

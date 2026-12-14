@@ -37,8 +37,9 @@ ARG IMAGE_CREATED=1970-01-01T00:00:00Z
 # Identifier of the Debian Bookworm apt indices (bookworm,
 # bookworm-updates, bookworm-security) at build time, computed by
 # deploy/docker/apt-security-index-id.sh. It is referenced by the apt
-# layer below, so BuildKit reuses that layer only while the signed
-# Debian indices are unchanged and reruns the security upgrade as soon
+# layer below, so BuildKit reuses that layer only while the
+# cryptographically verified Debian InRelease indices are unchanged
+# and reruns the security upgrade as soon
 # as Debian publishes new package metadata. Local builds that do not
 # pass it keep the explicit "local-unpinned" marker; see
 # docs/DOCKER.md for the controlled rebuild command.
@@ -61,9 +62,10 @@ LABEL org.opencontainers.image.title="NEXUS-Q server" \
 # util-linux, PAM, zlib, zstd, ...) from bookworm-security, which
 # `apt-get install` alone would leave at base versions. --no-remove
 # fails the build instead of removing packages to satisfy the upgrade.
-RUN printf 'Debian apt security index: %s\n' "${APT_SECURITY_INDEX_ID}" \
-    && grep -Rqs 'bookworm-security' \
-        /etc/apt/sources.list /etc/apt/sources.list.d/ \
+COPY deploy/docker/apt-source-check.sh /usr/local/bin/nexusq-apt-source-check
+RUN chmod 0755 /usr/local/bin/nexusq-apt-source-check \
+    && printf 'Debian apt security index: %s\n' "${APT_SECURITY_INDEX_ID}" \
+    && /usr/local/bin/nexusq-apt-source-check \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get dist-upgrade -y \
         --no-install-recommends --no-remove \
