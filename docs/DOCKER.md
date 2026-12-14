@@ -1,12 +1,16 @@
 # Docker and Compose
 
-This guide covers the local container deployment added for issue #241
-phase 2a: a multi-stage `Dockerfile` for `nexusq-server` plus the
-`nexusq` CLI, and a Compose example for a single host.
+This guide covers the container deployment added for issue #241: a
+multi-stage `Dockerfile` for `nexusq-server` plus the `nexusq` CLI, a
+local Compose example for a single host (phase 2a), and the manual
+GHCR publication workflow prepared in phase 2b.
 
-It does **not** publish an official registry image, and it does not
-include Kubernetes, Helm, or `nexusq-proxy`. Those are separate phases
-requiring their own review and authorisation.
+Merging the phase 2b workflow does **not** publish an image. The first
+official image, `ghcr.io/lecodev-26/nexusq-server`, will be published
+only with a future real release, from its annotated tag, after manual
+environment approval and explicit publication authorisation. It will
+never be published from `main` as `4.2.0` or `latest`. Kubernetes,
+Helm, Docker Hub, and `nexusq-proxy` remain separate phases.
 
 ## Security model
 
@@ -49,8 +53,10 @@ prepared for the container user before startup, as shown below:
 - Docker Engine with Compose v2.
 - A checkout of this repository.
 
-No registry image is published by this phase; Compose builds
-`nexusq-server:local` from the checkout.
+Until the first authorised GHCR publication, Compose builds
+`nexusq-server:local` from the checkout. After that publication, the
+published-image example in `compose.ghcr.yaml` can be used with a tag
+pinned by digest, as described below.
 
 ## Create local secrets
 
@@ -212,9 +218,74 @@ docker compose run --rm nexusq-server \
 Do not run a second server against the same vault while the Compose
 service is running.
 
+## Published GHCR image (after first authorised release)
+
+The manual workflow `.github/workflows/publish-image.yml` prepares the
+official multi-architecture image:
+
+```text
+ghcr.io/lecodev-26/nexusq-server
+```
+
+Publication rules:
+
+- Manual `workflow_dispatch` only; no automatic publication on push,
+  pull request, or release creation.
+- `dry-run` builds, smoke-tests, scans, and generates SBOMs for native
+  `linux/amd64` and `linux/arm64` with a read-only token, no GHCR
+  login, and no push.
+- `publish` is allowed only from an annotated `vX.Y.Z` tag newer than
+  `4.2.0`, with the Cargo version and published GitHub Release matching,
+  exact confirmation text, and `ghcr-production` environment approval.
+- Each architecture is built natively, smoke-tested including vault/TLS
+  persistence, scanned with Trivy, and SBOMed before promotion. The
+  workflow refuses promotion if the pushed platform digest differs from
+  the tested/scanned digest, or if either architecture fails.
+- Final tags are `vX.Y.Z` and `sha-<full-commit-sha>`. Existing semver
+  or sha tags are never overwritten. `latest` moves only for a verified
+  stable release when explicitly requested; prereleases never move it.
+- GitHub Artifact Attestations provide build provenance for the
+  multiarch index and SBOM attestations for each platform digest.
+  Cosign and SARIF upload are intentionally not part of v1; scan
+  reports are stored as workflow artifacts.
+
+After the first publication, prefer digest pinning:
+
+```sh
+export NEXUSQ_IMAGE=ghcr.io/lecodev-26/nexusq-server:vX.Y.Z@sha256:<index-digest>
+docker pull "$NEXUSQ_IMAGE"
+docker compose -f compose.ghcr.yaml up -d
+```
+
+Verify provenance before trusting a digest:
+
+```sh
+gh attestation verify \
+  oci://ghcr.io/lecodev-26/nexusq-server@sha256:<index-digest> \
+  --repo lecodev-26/nexus-q
+```
+
+Attestation proves workflow origin for that digest; it does not prove
+the code is vulnerability-free. Keep using the loopback-only Compose
+boundary, file secrets, non-root user, and native TLS model above.
+
+Update by changing `NEXUSQ_IMAGE` to the new verified tag+digest,
+backing up the volume first, then recreating the container. Roll back
+by setting `NEXUSQ_IMAGE` back to the previous verified digest and
+recreating; do not rely on a mutable tag alone. If a published image
+is found unsafe, maintainers should publish an advisory, move `latest`
+only to a verified good digest in an emergency, and prefer a patch
+release over silently overwriting a semver tag.
+
+The first GHCR publication may create the package with private
+visibility. Maintainers must review package visibility and repository
+linkage manually and verify anonymous pull before announcing the image
+as publicly available. This workflow does not change package
+visibility or repository protections.
+
 ## What is intentionally not included
 
-- No GHCR/Docker Hub publication or release workflow.
+- No automatic GHCR publication and no Docker Hub publication.
 - No Kubernetes manifests or Helm chart.
 - No `nexusq-proxy` image or service.
 - No automatic exposure beyond host loopback.
