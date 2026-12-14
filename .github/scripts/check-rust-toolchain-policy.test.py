@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT=Path.cwd()
 spec=importlib.util.spec_from_file_location("checker", ROOT/".github/scripts/check-rust-toolchain-policy.py")
 checker=importlib.util.module_from_spec(spec); spec.loader.exec_module(checker)
-FILES=[".github/rust-toolchain-policy.toml","Cargo.toml","crates/nexusq-ml-kem/Cargo.toml","crates/nexusq-ml-dsa/Cargo.toml","Dockerfile",".github/workflows/ci.yml",".github/workflows/publish-packages.yml",".github/workflows/publish-image.yml",".github/workflows/sdk-runtime.yml",".github/dependabot.yml","docs/TOOLCHAIN_POLICY.md"]
+FILES=[".github/rust-toolchain-policy.toml","Cargo.toml","crates/nexusq-ml-kem/Cargo.toml","crates/nexusq-ml-dsa/Cargo.toml","Dockerfile",".github/workflows/ci.yml",".github/workflows/publish-packages.yml",".github/workflows/publish-image.yml",".github/workflows/sdk-runtime.yml",".github/dependabot.yml","docs/TOOLCHAIN_POLICY.md","compose.yaml"]
 def fixture():
     td=tempfile.TemporaryDirectory(); base=Path(td.name)
     for rel in FILES:
@@ -21,6 +21,9 @@ cases=[
  ("stable producer", lambda b: mutate(b,".github/workflows/sdk-runtime.yml","toolchain: 1.100.1","toolchain: stable")),
  ("stable tag producer", lambda b: (b/".github/workflows/sdk-runtime.yml").write_text((b/".github/workflows/sdk-runtime.yml").read_text()+"\n# dtolnay/rust-toolchain@stable\n")),
  ("unpinned action", lambda b: mutate(b,".github/workflows/sdk-runtime.yml","d915a31d3cb64096b97269d1c7dd6373c82e7d31","master")),
+ ("policy MSRV diverges", lambda b: mutate(b,".github/rust-toolchain-policy.toml",'msrv = "1.88"','msrv = "1.89"')),
+ ("policy builder diverges", lambda b: mutate(b,".github/rust-toolchain-policy.toml",'builder_rust = "1.100.1"','builder_rust = "1.100.2"')),
+ ("compose provenance arg missing", lambda b: mutate(b,"compose.yaml","CARGO_LOCK_SHA256: ${CARGO_LOCK_SHA256:-unknown}","CARGO_LOCK_SHA256: unknown")),
 ]
 assert checker.validate(ROOT)==[], checker.validate(ROOT)
 for name,fn in cases:

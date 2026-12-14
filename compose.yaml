@@ -24,6 +24,14 @@ services:
         # when Debian security indices change; see docs/DOCKER.md.
         # The default keeps local builds explicit.
         APT_SECURITY_INDEX_ID: ${APT_SECURITY_INDEX_ID:-local-unpinned}
+        # Provenance labels. Official CI/GHCR builds always supply
+        # these. For a local build with complete labels, export
+        # IMAGE_REVISION="$(git rev-parse HEAD)" and
+        # CARGO_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d ' ' -f 1)"
+        # before building. The honest "unknown" defaults mean the
+        # local image does not claim complete provenance.
+        CARGO_LOCK_SHA256: ${CARGO_LOCK_SHA256:-unknown}
+        IMAGE_REVISION: ${IMAGE_REVISION:-unknown}
     image: nexusq-server:local
     container_name: nexusq-server
     restart: unless-stopped

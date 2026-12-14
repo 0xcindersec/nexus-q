@@ -25,9 +25,16 @@ def validate(root: Path) -> list[str]:
     builder=policy.get("builder_rust"); image=policy.get("builder_image")
     digest=policy.get("builder_image_digest")
     action=policy.get("rust_toolchain_action"); action_sha=policy.get("rust_toolchain_action_sha")
-    if msrv!="1.88": err(f"policy msrv must be 1.88, got {msrv!r}")
-    if standalone!="1.85": err(f"policy standalone_msrv must be 1.85, got {standalone!r}")
-    if builder!="1.100.1": err(f"policy builder_rust must be 1.100.1, got {builder!r}")
+    def version_tuple(value):
+        if not isinstance(value,str) or not re.fullmatch(r"\d+\.\d+(?:\.\d+)?",value): return None
+        return tuple(int(x) for x in value.split("."))
+    msrv_v, standalone_v, builder_v = map(version_tuple,(msrv,standalone,builder))
+    if msrv_v is None: err(f"policy msrv malformed: {msrv!r}")
+    if standalone_v is None: err(f"policy standalone_msrv malformed: {standalone!r}")
+    if builder_v is None or len(builder_v)!=3: err(f"policy builder_rust must be an exact x.y.z version: {builder!r}")
+    if msrv_v and standalone_v and standalone_v>msrv_v: err("standalone MSRV must not exceed workspace MSRV")
+    if msrv_v and builder_v and builder_v<msrv_v: err("builder Rust must not be older than workspace MSRV")
+    msrv_toolchain = msrv if msrv_v and len(msrv_v)==3 else f"{msrv}.0"
     if image!=f"rust:{builder}-bookworm": err("policy builder_image does not match builder_rust")
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest or ""): err("policy builder digest malformed")
     if not re.fullmatch(r"[0-9a-f]{40}", action_sha or ""): err("rust-toolchain action SHA malformed")
@@ -43,12 +50,12 @@ def validate(root: Path) -> list[str]:
     if f'io.nexusq.builder.image-digest="{digest}"' not in docker: err("Dockerfile missing builder digest label")
     if "cargo-lock-sha256" not in docker: err("Dockerfile missing Cargo.lock provenance label")
     ci=text(".github/workflows/ci.yml")
-    if "dtolnay/rust-toolchain@1.88.0" not in ci: err("CI MSRV job must use Rust 1.88.0")
+    if f"dtolnay/rust-toolchain@{msrv_toolchain}" not in ci: err(f"CI MSRV job must use Rust {msrv_toolchain} from policy")
     if "check-rust-toolchain-policy.py" not in ci: err("CI must run toolchain policy checker")
     if "check-rust-toolchain-policy.test.py" not in ci: err("CI must run toolchain policy negative tests")
     pub=text(".github/workflows/publish-packages.yml")
-    if "dtolnay/rust-toolchain@1.88.0" not in pub: err("publish-packages must stay on Rust 1.88.0")
-    if "rustc --version" not in pub or "1.88.0" not in pub: err("publish-packages must explicitly validate MSRV rustc")
+    if f"dtolnay/rust-toolchain@{msrv_toolchain}" not in pub: err(f"publish-packages must stay on policy MSRV Rust {msrv_toolchain}")
+    if "rustc --version" not in pub or msrv_toolchain not in pub: err("publish-packages must explicitly validate policy MSRV rustc")
     dep=text(".github/dependabot.yml")
     if 'dependency-name: "dtolnay/rust-toolchain"' not in dep: err("Dependabot must ignore dtolnay/rust-toolchain")
     if 'dependency-name: "rust"' not in dep: err("Dependabot must constrain Docker rust updates")
@@ -62,12 +69,16 @@ def validate(root: Path) -> list[str]:
             err(f"official producer workflow missing: {name}"); continue
         t=p.read_text(encoding="utf-8")
         if "rust-toolchain@stable" in t: err(f"{name}: @stable must not produce official artifacts")
-        if "rust-toolchain@1.100.1" in t: err(f"{name}: dtolnay tag must not be used as toolchain version")
+        if f"rust-toolchain@{builder}" in t: err(f"{name}: dtolnay tag must not be used as toolchain version")
         if "dtolnay/rust-toolchain@" in t:
             if f"{action}@{action_sha}" not in t: err(f"{name}: rust-toolchain action not pinned to policy SHA")
             if f"toolchain: {builder}" not in t: err(f"{name}: missing explicit toolchain: {builder}")
+    compose=text("compose.yaml")
+    for arg in ("CARGO_LOCK_SHA256","IMAGE_REVISION"):
+        if f"{arg}: ${{{arg}:-unknown}}" not in compose:
+            err(f"compose.yaml must pass {arg} build arg with honest unknown default")
     docs=text("docs/TOOLCHAIN_POLICY.md")
-    for needle in ("1.88","1.85","1.100.1","quarterly","Dependabot","reproducib"):
+    for needle in (msrv,standalone,builder,"quarterly","Dependabot","reproducib"):
         if needle.lower() not in docs.lower(): err(f"docs/TOOLCHAIN_POLICY.md missing {needle}")
     return errors
 
@@ -77,6 +88,7 @@ def main():
     if errors:
         for e in errors: print(f"::error::{e}")
         return 1
-    print("Rust toolchain policy OK: MSRV 1.88, standalone 1.85, builder 1.100.1")
+    policy=tomllib.loads((root/".github/rust-toolchain-policy.toml").read_text(encoding="utf-8"))
+    print(f"Rust toolchain policy OK: MSRV {policy.get('msrv')}, standalone {policy.get('standalone_msrv')}, builder {policy.get('builder_rust')}")
     return 0
 if __name__=="__main__": raise SystemExit(main())

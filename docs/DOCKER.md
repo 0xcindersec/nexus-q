@@ -21,7 +21,17 @@ The image is built with the official pinned builder from
 newer than the workspace MSRV (Rust 1.88); CI separately guarantees
 MSRV compatibility. Image labels and
 `/usr/local/share/nexusq/rustc-version.txt` record the exact
-compiler, builder digest, Cargo.lock hash, and source revision.
+compiler and builder digest. Official CI/GHCR builds also supply
+the Cargo.lock hash and source revision labels. A plain local
+`docker compose up --build` leaves those two labels as `unknown`
+unless you export them first; `unknown` means local provenance is
+incomplete, not that the values were verified:
+
+```sh
+export IMAGE_REVISION="$(git rev-parse HEAD)"
+export CARGO_LOCK_SHA256="$(sha256sum Cargo.lock | cut -d ' ' -f 1)"
+docker compose up --build -d
+```
 
 ## Security model
 

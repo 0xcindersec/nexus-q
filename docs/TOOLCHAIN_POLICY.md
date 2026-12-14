@@ -48,7 +48,10 @@ as OCI/`io.nexusq.*` labels and include
 `/usr/local/share/nexusq/cargo-lock.sha256`. SDK runtime manifests
 record the same compiler, lockfile, and commit fields. The future
 generalised `release.yml` must do the same for binary releases
-before the next release is published.
+before the next release is published. Local Compose builds only
+carry complete Cargo.lock/revision labels when the operator exports
+`CARGO_LOCK_SHA256` and `IMAGE_REVISION`; otherwise those labels
+remain `unknown` and must not be presented as complete provenance.
 
 ## Reproducibility
 
