@@ -120,18 +120,30 @@ jobs:
               sh -c 'test -s /var/lib/nexusq/vault.nqx'
           }
 
+          vault_sha256() {
+            docker compose exec -T nexusq-server \
+              sh -c "openssl dgst -sha256 -r /var/lib/nexusq/vault.nqx | cut -d ' ' -f 1"
+          }
+
           # First start: creates the vault and TLS pair in the volume.
           docker compose up -d --no-build
           wait_ready
           vault_present
+          vault_hash_before="$(vault_sha256)"
           fingerprint_before="$(cert_fingerprint)"
           echo "initial certificate $fingerprint_before"
 
           # Recreate the container without removing the named volume,
-          # then prove the same vault and certificate survived.
+          # then prove the exact same vault and certificate survived.
           docker compose up -d --no-build --force-recreate
           wait_ready
           vault_present
+          vault_hash_after="$(vault_sha256)"
+          if [ "$vault_hash_before" != "$vault_hash_after" ]; then
+            echo "vault contents changed across container recreate" >&2
+            exit 1
+          fi
+          echo "vault contents unchanged across container recreate"
           fingerprint_after="$(cert_fingerprint)"
           echo "certificate after recreate $fingerprint_after"
           if [ "$fingerprint_before" != "$fingerprint_after" ]; then
