@@ -46,6 +46,9 @@ def validate(root: Path) -> list[str]:
         if not re.search(rf'(?m)^rust-version = "{re.escape(standalone or "")}"$', t): err(f"{crate} rust-version != standalone MSRV")
     docker=text("Dockerfile")
     if f"FROM {image}@{digest} AS builder" not in docker: err("Dockerfile builder image/digest != policy")
+    builder_escaped = re.escape(builder or "")
+    if f'RUN rustc --version | grep -Fx "rustc {builder}"' not in docker: err("Dockerfile rustc --version check != policy builder_rust")
+    if f"rustc --version | grep -E '^rustc {builder_escaped} \\('" not in docker: err("Dockerfile rustc --version fallback check != policy builder_rust")
     if f'io.nexusq.builder.rust-version="{builder}"' not in docker: err("Dockerfile missing builder rust-version label")
     if f'io.nexusq.builder.image-digest="{digest}"' not in docker: err("Dockerfile missing builder digest label")
     if "cargo-lock-sha256" not in docker: err("Dockerfile missing Cargo.lock provenance label")
@@ -73,6 +76,8 @@ def validate(root: Path) -> list[str]:
         if "dtolnay/rust-toolchain@" in t:
             if f"{action}@{action_sha}" not in t: err(f"{name}: rust-toolchain action not pinned to policy SHA")
             if f"toolchain: {builder}" not in t: err(f"{name}: missing explicit toolchain: {builder}")
+        if name=="sdk-runtime.yml" and f'"builder_rust": "{builder}"' not in t:
+            err(f"{name}: generated manifest builder_rust != policy builder_rust {builder}")
     compose=text("compose.yaml")
     for arg in ("CARGO_LOCK_SHA256","IMAGE_REVISION"):
         if f"{arg}: ${{{arg}:-unknown}}" not in compose:

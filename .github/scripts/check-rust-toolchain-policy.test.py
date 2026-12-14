@@ -24,6 +24,9 @@ cases=[
  ("policy MSRV diverges", lambda b: mutate(b,".github/rust-toolchain-policy.toml",'msrv = "1.88"','msrv = "1.89"')),
  ("policy builder diverges", lambda b: mutate(b,".github/rust-toolchain-policy.toml",'builder_rust = "1.100.1"','builder_rust = "1.100.2"')),
  ("compose provenance arg missing", lambda b: mutate(b,"compose.yaml","CARGO_LOCK_SHA256: ${CARGO_LOCK_SHA256:-unknown}","CARGO_LOCK_SHA256: unknown")),
+ ("sdk manifest builder_rust diverges", lambda b: mutate(b,".github/workflows/sdk-runtime.yml",'"builder_rust": "1.100.1"','"builder_rust": "1.100.2"')),
+ ("dockerfile rustc version check diverges", lambda b: mutate(b,"Dockerfile",'grep -Fx "rustc 1.100.1"','grep -Fx "rustc 1.100.2"')),
+ ("dockerfile rustc version fallback diverges", lambda b: mutate(b,"Dockerfile",r"'^rustc 1\.100\.1 \('",r"'^rustc 1\.100\.2 \('")),
 ]
 assert checker.validate(ROOT)==[], checker.validate(ROOT)
 for name,fn in cases:
