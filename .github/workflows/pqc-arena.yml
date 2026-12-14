@@ -10,7 +10,7 @@ jobs:
     name: Validate Arena registry
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate-registry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Save V3 runner source
@@ -320,7 +320,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate-registry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install liboqs build dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build gcc
       - name: Fetch pinned liboqs
@@ -373,7 +373,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate-registry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
@@ -438,7 +438,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate-registry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install OpenSSL build dependencies
         run: sudo apt-get update && sudo apt-get install -y build-essential perl
       - name: Fetch pinned OpenSSL release
@@ -494,7 +494,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate-registry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch pinned AWS-LC source
         run: |
           git init .arena-aws-lc
@@ -552,7 +552,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate-registry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch pinned Botan source
         run: |
           git clone --depth 1 --branch 3.13.0 https://github.com/randombit/botan.git .arena-botan
@@ -610,7 +610,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate-registry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build pinned RustCrypto adapter
         working-directory: arena/adapters/rustcrypto-kems
         env:
@@ -653,7 +653,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate-registry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install native build dependencies
         run: sudo apt-get update && sudo apt-get install -y build-essential
       - name: Fetch pinned PQ Code Package sources
@@ -714,7 +714,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [reference-benchmarks, liboqs-reference, circl-reference, openssl-reference, aws-lc-reference, botan-reference, rustcrypto-kems-reference, pq-code-package-reference]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download V1 reference artifact
         uses: actions/download-artifact@v8
         with:
@@ -794,7 +794,7 @@ jobs:
     name: V3 LTO / codegen-units diagnostic
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
       - name: Capture profile diagnostic environment
         run: |
@@ -911,7 +911,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: compare-schema
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download V1 reference artifact
         uses: actions/download-artifact@v8
         with:

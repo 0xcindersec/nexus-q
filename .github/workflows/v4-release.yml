@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout exact revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: 84006bda4e86dce207863e0536aa37763c4333db
           fetch-depth: 0
@@ -244,7 +244,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: 84006bda4e86dce207863e0536aa37763c4333db
           fetch-depth: 0
@@ -288,7 +288,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: 84006bda4e86dce207863e0536aa37763c4333db
           submodules: recursive
@@ -324,7 +324,7 @@ jobs:
       attestations: write
     steps:
       - name: Checkout exact validated revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: 84006bda4e86dce207863e0536aa37763c4333db
           fetch-depth: 0

@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install pinned nightly toolchain
         run: rustup toolchain install nightly-2026-11-01 --component rustc-dev --component rust-src --component llvm-tools-preview --profile minimal
       - name: Install Dylint tools
