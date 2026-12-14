@@ -236,7 +236,8 @@ Publication rules:
   `linux/amd64` and `linux/arm64` with a read-only token, no GHCR
   login, and no push.
 - `publish` is allowed only from an annotated `vX.Y.Z` tag newer than
-  `4.2.0`, with the Cargo version and published GitHub Release matching,
+  `4.2.0` whose commit is already an ancestor of `origin/main`, with the
+  Cargo version and published GitHub Release matching,
   exact confirmation text, and approval through the `ghcr-production`
   environment **after that environment has been pre-configured and
   verified as described below**. Declaring `environment: ghcr-production`

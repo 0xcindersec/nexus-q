@@ -147,6 +147,26 @@ jobs:
               if tag_commit != sha:
                   fail("release tag does not point at the workflow commit")
 
+              # The release commit must already be integrated into main.
+              # This runs in validate, before the environment approval job
+              # and before any job receives publication permissions.
+              fetch_main = subprocess.run(
+                  ["git", "fetch", "--no-tags", "origin",
+                   "+refs/heads/main:refs/remotes/origin/main"],
+                  text=True, capture_output=True,
+              )
+              if fetch_main.returncode != 0:
+                  fail("could not fetch origin/main to verify release ancestry")
+              ancestor = subprocess.run(
+                  ["git", "merge-base", "--is-ancestor", sha,
+                   "refs/remotes/origin/main"],
+                  text=True, capture_output=True,
+              )
+              if ancestor.returncode == 1:
+                  fail("release commit is not an ancestor of origin/main")
+              if ancestor.returncode != 0:
+                  fail("could not verify release commit ancestry against origin/main")
+
               # A published GitHub Release for the same tag must already exist.
               release = subprocess.run(
                   ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/v{expected}",
