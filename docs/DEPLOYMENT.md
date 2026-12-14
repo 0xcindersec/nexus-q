@@ -38,7 +38,7 @@ The exact paths may be changed for a platform, but the separation of code, confi
 
 ## Configuration
 
-Start from deploy/nexusq-server.env.example and populate it through the deployment secret-management mechanism. The server requires NEXUSQ_VAULT_PATH and NEXUSQ_SERVER_TOKEN with at least 32 bytes.
+Start from deploy/nexusq-server.env.example and populate it through the deployment secret-management mechanism. The server requires NEXUSQ_VAULT_PATH and a bearer token of at least 32 bytes, supplied as NEXUSQ_SERVER_TOKEN_FILE (preferred) or NEXUSQ_SERVER_TOKEN; set only one. For the local container profile see [DOCKER.md](DOCKER.md).
 
 Optional settings and defaults are documented in docs/SERVER.md.
 
@@ -145,7 +145,7 @@ following outside the application tree:
 - the vault and other mutable state;
 - service logs.
 
-Provision `NEXUSQ_VAULT_PATH` and `NEXUSQ_SERVER_TOKEN` through the platform's
+Provision `NEXUSQ_VAULT_PATH` and the bearer token (`NEXUSQ_SERVER_TOKEN_FILE` preferred) through the platform's
 secret/configuration mechanism. The token must be at least 32 bytes.
 
 ### Run

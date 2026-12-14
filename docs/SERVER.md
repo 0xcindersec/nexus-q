@@ -30,7 +30,9 @@ secret state is not concurrently mutated by multiple requests.
 Required:
 
 - NEXUSQ_VAULT_PATH — path to an existing NEXUS-Q vault.
-- NEXUSQ_SERVER_TOKEN — bearer secret, minimum 32 bytes.
+- NEXUSQ_SERVER_TOKEN / NEXUSQ_SERVER_TOKEN_FILE — bearer credential, minimum
+  32 bytes. Set exactly one; the file form is preferred for container and
+  systemd secrets and must be mode 0400/0600 on Unix.
 
 Optional:
 

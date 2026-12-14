@@ -417,7 +417,7 @@ cargo build --workspace --release
 ./deploy/package-release.sh
 ```
 
-The generated archive contains the CLI, server, non-secret configuration example, deployment documentation, and SHA-256 manifests. It does not contain production tokens, vaults, private keys, or logs. For server installation and operations see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and [`docs/SERVER.md`](docs/SERVER.md).
+The generated archive contains the CLI, server, non-secret configuration example, deployment documentation, and SHA-256 manifests. It does not contain production tokens, vaults, private keys, or logs. For server installation and operations see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), [`docs/DOCKER.md`](docs/DOCKER.md), and [`docs/SERVER.md`](docs/SERVER.md).
 
 ## Installation
 
