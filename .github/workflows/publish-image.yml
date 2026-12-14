@@ -530,6 +530,134 @@ jobs:
         run: |
           docker buildx imagetools inspect "${IMAGE_NAME}@${AMD64_DIGEST}" >/dev/null
           docker buildx imagetools inspect "${IMAGE_NAME}@${ARM64_DIGEST}" >/dev/null
+      - name: Enforce monotonic latest before manifest creation
+        if: needs.validate.outputs.publish_latest_effective == 'true'
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+          image = os.environ["IMAGE_NAME"]
+          candidate_text = os.environ["VERSION"]
+          stable_re = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+          def parse_stable(text, what):
+              # Image labels written by this workflow omit the leading v.
+              # Accepting one optional v is harmless; anything else,
+              # including prerelease/build metadata, fails closed here.
+              normalized = text[1:] if text.startswith("v") else text
+              match = stable_re.fullmatch(normalized)
+              if not match:
+                  fail(f"{what} is not a stable semantic version: {text!r}")
+              return tuple(int(part) for part in match.groups()), normalized
+
+          candidate, candidate_normalized = parse_stable(candidate_text, "candidate version")
+          latest_ref = f"{image}:latest"
+
+          def inspect(args):
+              return subprocess.run(
+                  ["docker", "buildx", "imagetools", "inspect", *args, latest_ref],
+                  text=True, capture_output=True,
+              )
+
+          digest_result = inspect(["--format", "{{.Manifest.Digest}}"])
+          if digest_result.returncode != 0:
+              stderr = digest_result.stderr.strip()
+              lowered = stderr.lower()
+              # Only an unequivocal registry response that the manifest/tag
+              # does not exist permits the first latest assignment. Auth,
+              # network, parse, and all other errors fail closed.
+              if "manifest unknown" in lowered or "name unknown" in lowered or "404" in lowered:
+                  print("No existing latest tag found; first latest assignment is allowed.")
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+                      fh.write("- Latest monotonic check: no existing `latest`; first assignment allowed.\n")
+                  sys.exit(0)
+              print(stderr, file=sys.stderr)
+              fail("could not determine current latest digest; failing closed")
+
+          current_digest = digest_result.stdout.strip()
+          if not re.fullmatch(r"sha256:[0-9a-f]{64}", current_digest):
+              fail(f"invalid current latest digest: {current_digest!r}")
+
+          raw_result = inspect(["--raw"])
+          if raw_result.returncode != 0:
+              print(raw_result.stderr.strip(), file=sys.stderr)
+              fail("could not inspect current latest index; failing closed")
+          try:
+              index = json.loads(raw_result.stdout)
+          except json.JSONDecodeError:
+              fail("current latest index is not valid JSON; failing closed")
+
+          platforms = {}
+          for manifest in index.get("manifests", []):
+              platform = manifest.get("platform") or {}
+              os_name = platform.get("os")
+              arch = platform.get("architecture")
+              if os_name == "unknown" and arch == "unknown":
+                  continue  # attestation manifest
+              key = f"{os_name}/{arch}"
+              digest = manifest.get("digest", "")
+              if key in platforms:
+                  fail(f"current latest contains duplicate platform {key}; failing closed")
+              if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                  fail(f"current latest platform {key} has invalid digest; failing closed")
+              platforms[key] = digest
+          if set(platforms) != {"linux/amd64", "linux/arm64"}:
+              fail(f"current latest platforms are not exactly amd64/arm64: {sorted(platforms)}")
+          if platforms["linux/amd64"] == platforms["linux/arm64"]:
+              fail("current latest platform digests must differ; failing closed")
+
+          image_result = inspect(["--format", "{{json .Image}}"])
+          if image_result.returncode != 0:
+              print(image_result.stderr.strip(), file=sys.stderr)
+              fail("could not inspect current latest image configs; failing closed")
+          try:
+              images = json.loads(image_result.stdout)
+          except json.JSONDecodeError:
+              fail("current latest image config output is not valid JSON; failing closed")
+          if not isinstance(images, dict):
+              fail("current latest image config output is not a platform map; failing closed")
+
+          versions = {}
+          for platform in ("linux/amd64", "linux/arm64"):
+              config = images.get(platform)
+              if not isinstance(config, dict):
+                  fail(f"current latest has no image config for {platform}; failing closed")
+              inner = config.get("config") or config.get("Config") or {}
+              labels = inner.get("Labels") or inner.get("labels") or {}
+              if not isinstance(labels, dict):
+                  fail(f"current latest labels for {platform} are invalid; failing closed")
+              if labels.get("org.opencontainers.image.source") != "https://github.com/lecodev-26/nexus-q":
+                  fail(f"current latest source label for {platform} is missing or unexpected; failing closed")
+              label_version = labels.get("org.opencontainers.image.version")
+              if not isinstance(label_version, str) or not label_version:
+                  fail(f"current latest version label for {platform} is missing; failing closed")
+              versions[platform] = parse_stable(label_version, f"current latest version for {platform}")
+
+          if versions["linux/amd64"] != versions["linux/arm64"]:
+              fail("current latest architectures report different versions; failing closed")
+          current, current_normalized = versions["linux/amd64"]
+          if candidate <= current:
+              fail(
+                  "refusing to move latest backwards or sideways: "
+                  f"candidate v{candidate_normalized} is not newer than current latest "
+                  f"v{current_normalized} ({current_digest})"
+              )
+          print(
+              f"Latest monotonic check passed: v{current_normalized} ({current_digest}) "
+              f"-> v{candidate_normalized}."
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write(
+                  f"- Latest monotonic check: current `v{current_normalized}` "
+                  f"(`{current_digest}`) -> candidate `v{candidate_normalized}`.\n"
+              )
+          PY
       - name: Create multiarch index and final tags
         id: manifest
         env:

@@ -252,6 +252,19 @@ Publication rules:
 - Final tags are `vX.Y.Z` and `sha-<full-commit-sha>`. Existing semver
   or sha tags are never overwritten. `latest` moves only for a verified
   stable release when explicitly requested; prereleases never move it.
+  Movement of `latest` is monotonic: before creating the manifest, the
+  workflow resolves the current `latest` index digest, verifies that it
+  contains exactly the `linux/amd64` and `linux/arm64` platform
+  manifests, and reads the `org.opencontainers.image.version` label from
+  both platform image configs. Both architectures must report the same
+  stable version, and the candidate version must be strictly newer in
+  semantic-version order. Equal or older candidates are refused. If
+  `latest` does not exist yet, as shown unequivocally by a registry
+  manifest-unknown/404 response, the first assignment is allowed. Any
+  other failure to determine the current digest or version reliably —
+  including missing or inconsistent labels, a prerelease label,
+  unexpected platforms, or registry/auth/network errors — fails closed
+  before the manifest is created.
 - GitHub Artifact Attestations provide build provenance for the
   multiarch index and SBOM attestations for each platform digest.
   Cosign and SARIF upload are intentionally not part of v1; scan
@@ -334,9 +347,14 @@ Update by changing `NEXUSQ_IMAGE` to the new verified tag+digest,
 backing up the volume first, then recreating the container. Roll back
 by setting `NEXUSQ_IMAGE` back to the previous verified digest and
 recreating; do not rely on a mutable tag alone. If a published image
-is found unsafe, maintainers should publish an advisory, move `latest`
-only to a verified good digest in an emergency, and prefer a patch
-release over silently overwriting a semver tag.
+is found unsafe, maintainers should publish an advisory and prefer a
+patch release over silently overwriting a semver tag. Moving `latest`
+back to an older verified digest is an emergency procedure separate
+from this workflow: the monotonic guard deliberately refuses to do it
+by re-running an older release with `publish_latest=true`. Any such
+emergency move requires separate explicit maintainer authorisation,
+records the old and new digests, and should be followed by a newer
+patch release that restores normal monotonic publication.
 
 The first GHCR publication may create the package with private
 visibility. Maintainers must review package visibility and repository
