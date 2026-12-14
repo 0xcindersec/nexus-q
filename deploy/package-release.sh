@@ -13,10 +13,14 @@ set -eu
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 OUTPUT_DIR=${1:-"$ROOT_DIR/dist"}
-VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -n 1)
+VERSION=$(awk '/^\[workspace.package\]/{f=1;next} /^\[/{f=0} f && /^version = /{gsub(/"/,"",$3); print $3; exit}' "$ROOT_DIR/Cargo.toml")
 TARGET_TRIPLE=${NEXUSQ_PACKAGE_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}
 PACKAGE_NAME="nexusq-v$VERSION-$TARGET_TRIPLE"
 
+SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-0}
+if [ -n "${NEXUSQ_EXPECTED_VERSION:-}" ] && [ "$VERSION" != "$NEXUSQ_EXPECTED_VERSION" ]; then
+    echo "error: workspace version $VERSION != expected $NEXUSQ_EXPECTED_VERSION" >&2; exit 1
+fi
 if [ -z "$VERSION" ] || [ -z "$TARGET_TRIPLE" ]; then
     echo "error: unable to determine version or target triple" >&2
     exit 1
@@ -94,10 +98,14 @@ printf '%s\n' \
         ARTIFACTS.txt > SHA256SUMS
 )
 
+find "$PACKAGE_DIR" -type d -exec chmod 0755 {} +
+find "$PACKAGE_DIR" -type f -exec chmod 0644 {} +
+chmod 0755 "$PACKAGE_DIR/bin/nexusq" "$PACKAGE_DIR/bin/nexusq-server"
+find "$PACKAGE_DIR" -exec touch -d "@$SOURCE_DATE_EPOCH" {} +
 ARCHIVE="$OUTPUT_DIR/$PACKAGE_NAME.tar.gz"
 tar -cf - -C "$STAGING" \
     --sort=name \
-    --mtime='UTC 1970-01-01' \
+    --mtime="@$SOURCE_DATE_EPOCH" \
     --owner=0 --group=0 --numeric-owner \
     "$PACKAGE_NAME" | gzip -n > "$ARCHIVE"
 

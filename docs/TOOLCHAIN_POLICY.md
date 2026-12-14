@@ -46,9 +46,9 @@ of `Cargo.lock`, and the source commit. Docker images carry these
 as OCI/`io.nexusq.*` labels and include
 `/usr/local/share/nexusq/rustc-version.txt` plus
 `/usr/local/share/nexusq/cargo-lock.sha256`. SDK runtime manifests
-record the same compiler, lockfile, and commit fields. The future
-generalised `release.yml` must do the same for binary releases
-before the next release is published. Local Compose builds only
+record the same compiler, lockfile, and commit fields. The generalised
+`release.yml` does the same for binary releases, compiling inside
+the pinned builder container so provenance describes the real builder. Local Compose builds only
 carry complete Cargo.lock/revision labels when the operator exports
 `CARGO_LOCK_SHA256` and `IMAGE_REVISION`; otherwise those labels
 remain `unknown` and must not be presented as complete provenance.

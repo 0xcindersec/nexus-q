@@ -68,7 +68,6 @@ def validate(root: Path) -> list[str]:
     for name in producers:
         p=root/".github/workflows"/name
         if not p.is_file():
-            if name=="release.yml": continue
             err(f"official producer workflow missing: {name}"); continue
         t=p.read_text(encoding="utf-8")
         if "rust-toolchain@stable" in t: err(f"{name}: @stable must not produce official artifacts")
@@ -78,6 +77,29 @@ def validate(root: Path) -> list[str]:
             if f"toolchain: {builder}" not in t: err(f"{name}: missing explicit toolchain: {builder}")
         if name=="sdk-runtime.yml" and f'"builder_rust": "{builder}"' not in t:
             err(f"{name}: generated manifest builder_rust != policy builder_rust {builder}")
+    release=text(".github/workflows/release.yml")
+    if release:
+        if f"BUILDER_IMAGE: {image}@{digest}" not in release: err("release.yml BUILDER_IMAGE != policy builder container digest")
+        if f"image: {image}@{digest}" not in release: err("release.yml must build inside policy builder container digest")
+        if release.count(f"image: {image}@{digest}") < 3: err("release.yml quality and both builds must use pinned builder container")
+        if "environment: release-production" not in release: err("release.yml publish approval must use release-production environment")
+        if "inputs.mode == 'publish'" not in release: err("release.yml publish jobs must be mode-gated")
+        if "inputs.mode == 'dry-run'" not in release: err("release.yml dry-run verification must be mode-gated")
+        if "--draft \\" not in release or "--draft=false" not in release: err("release.yml must draft, verify, then finalise")
+        if "docs/releases/v${{ needs.validate.outputs.version }}.md" not in release and "docs/releases/v${VERSION}.md" not in release: err("release.yml must require versioned release notes")
+        for line in release.splitlines():
+            s=line.strip()
+            if s.startswith("- uses:") or s.startswith("uses:"):
+                ref=s.split("uses:",1)[1].strip().split()[0]
+                if "@" not in ref or not re.fullmatch(r"[0-9a-f]{40}", ref.rsplit("@",1)[1]):
+                    err(f"release.yml action not pinned by SHA: {ref}")
+        # Write permissions only in attest-and-publish job section.
+        sections=re.split(r"(?m)^  (?=[a-z][a-z0-9-]*:\n)", release)
+        for sec in sections:
+            if "contents: write" in sec and not sec.startswith("attest-and-publish:"):
+                err("release.yml contents: write outside attest-and-publish")
+            if "attestations: write" in sec and not sec.startswith("attest-and-publish:"):
+                err("release.yml attestations: write outside attest-and-publish")
     compose=text("compose.yaml")
     for arg in ("CARGO_LOCK_SHA256","IMAGE_REVISION"):
         if f"{arg}: ${{{arg}:-unknown}}" not in compose:
