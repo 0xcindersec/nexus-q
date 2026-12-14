@@ -559,13 +559,13 @@ jobs:
           candidate, candidate_normalized = parse_stable(candidate_text, "candidate version")
           latest_ref = f"{image}:latest"
 
-          def inspect(args):
+          def inspect(args, ref):
               return subprocess.run(
-                  ["docker", "buildx", "imagetools", "inspect", *args, latest_ref],
+                  ["docker", "buildx", "imagetools", "inspect", *args, ref],
                   text=True, capture_output=True,
               )
 
-          digest_result = inspect(["--format", "{{.Manifest.Digest}}"])
+          digest_result = inspect(["--format", "{{.Manifest.Digest}}"], latest_ref)
           if digest_result.returncode != 0:
               stderr = digest_result.stderr.strip()
               lowered = stderr.lower()
@@ -583,8 +583,12 @@ jobs:
           current_digest = digest_result.stdout.strip()
           if not re.fullmatch(r"sha256:[0-9a-f]{64}", current_digest):
               fail(f"invalid current latest digest: {current_digest!r}")
+          # From here on, inspect only the immutable digest reference.
+          # Re-resolving the mutable latest tag for the raw index or OCI
+          # configs would be a TOCTOU race if latest moved mid-check.
+          current_ref = f"{image}@{current_digest}"
 
-          raw_result = inspect(["--raw"])
+          raw_result = inspect(["--raw"], current_ref)
           if raw_result.returncode != 0:
               print(raw_result.stderr.strip(), file=sys.stderr)
               fail("could not inspect current latest index; failing closed")
@@ -612,7 +616,7 @@ jobs:
           if platforms["linux/amd64"] == platforms["linux/arm64"]:
               fail("current latest platform digests must differ; failing closed")
 
-          image_result = inspect(["--format", "{{json .Image}}"])
+          image_result = inspect(["--format", "{{json .Image}}"], current_ref)
           if image_result.returncode != 0:
               print(image_result.stderr.strip(), file=sys.stderr)
               fail("could not inspect current latest image configs; failing closed")

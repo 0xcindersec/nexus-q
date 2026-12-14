@@ -253,10 +253,12 @@ Publication rules:
   or sha tags are never overwritten. `latest` moves only for a verified
   stable release when explicitly requested; prereleases never move it.
   Movement of `latest` is monotonic: before creating the manifest, the
-  workflow resolves the current `latest` index digest, verifies that it
-  contains exactly the `linux/amd64` and `linux/arm64` platform
-  manifests, and reads the `org.opencontainers.image.version` label from
-  both platform image configs. Both architectures must report the same
+  workflow resolves the current `latest` index digest and then inspects
+  only that immutable `<image>@<digest>` reference — never the mutable
+  `latest` tag again — to verify that it contains exactly the
+  `linux/amd64` and `linux/arm64` platform manifests and to read the
+  `org.opencontainers.image.version` label from both platform image
+  configs. This avoids a TOCTOU race if `latest` moves mid-check. Both architectures must report the same
   stable version, and the candidate version must be strictly newer in
   semantic-version order. Equal or older candidates are refused. If
   `latest` does not exist yet, as shown unequivocally by a registry
