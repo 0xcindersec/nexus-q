@@ -1,0 +1,220 @@
+# Docker and Compose
+
+This guide covers the local container deployment added for issue #241
+phase 2a: a multi-stage `Dockerfile` for `nexusq-server` plus the
+`nexusq` CLI, and a Compose example for a single host.
+
+It does **not** publish an official registry image, and it does not
+include Kubernetes, Helm, or `nexusq-proxy`. Those are separate phases
+requiring their own review and authorisation.
+
+## Security model
+
+The container keeps the server's anti-plaintext bind guard fully in
+force:
+
+- Inside the container, `nexusq-server` binds `0.0.0.0:8443`.
+- Native TLS 1.3 is enabled with `NEXUSQ_TLS_CERT_FILE` and
+  `NEXUSQ_TLS_KEY_FILE`; hybrid `X25519MLKEM768` is offered first.
+- Compose publishes the port only as `127.0.0.1:8443:8443` on the host.
+- `NEXUSQ_TRUSTED_TLS_TERMINATION` is **not** set. It must not be used
+  as a bypass when no trusted TLS terminator actually exists.
+- If TLS files are removed or disabled, the server refuses the
+  non-loopback container bind instead of serving plaintext HTTP.
+
+On first start the entrypoint generates a local self-signed Ed25519
+certificate for `localhost` / `127.0.0.1` in the data volume and logs
+its SHA-256 fingerprint. Pin or explicitly trust that fingerprint in
+clients. `curl -k` is acceptable only for a first local health check;
+it is not a production trust decision. For a real hostname, replace
+the generated pair with an operator-supplied certificate and key
+(Ed25519, ECDSA P-256/P-384, or RSA-2048+; key mode `0400`/`0600`).
+
+Secrets are mounted as files, never baked into the image. With local
+Compose `file:` secrets, Docker Compose preserves the host files'
+ownership and permissions; it does not apply `uid`, `gid`, or `mode`
+attributes for this deployment mode. The host files must therefore be
+prepared for the container user before startup, as shown below:
+
+- `NEXUSQ_SERVER_TOKEN_FILE` points to the bearer-token secret. The
+  server also still supports `NEXUSQ_SERVER_TOKEN`, but refuses to
+  start if both are set. On Unix the token file must be mode
+  `0400`/`0600`, contain valid UTF-8, and hold at least 32 bytes after
+  one optional trailing newline is stripped.
+- The vault password is read by the CLI with `--password-file` only
+  when the vault is first created.
+
+## Prerequisites
+
+- Docker Engine with Compose v2.
+- A checkout of this repository.
+
+No registry image is published by this phase; Compose builds
+`nexusq-server:local` from the checkout.
+
+## Create local secrets
+
+From the repository root:
+
+```sh
+mkdir -p secrets
+umask 077
+openssl rand -hex 32 > secrets/server_token.txt
+printf '%s' 'choose-a-strong-vault-password' > secrets/vault_password.txt
+sudo chown 10001:10001 secrets/server_token.txt secrets/vault_password.txt
+sudo chmod 0400 secrets/server_token.txt secrets/vault_password.txt
+```
+
+Replace the example vault password with a real one and store it in
+your password manager. The `secrets/` directory is git-ignored and
+docker-ignored; never commit these files.
+
+The `chown` step is required because the server runs as UID/GID
+`10001:10001`, while local Compose file secrets keep host ownership
+and mode. Do not work around this with world-readable permissions.
+
+Rootless Docker and user namespaces can map container UID `10001` to a
+different host UID. In that case, assign the host files to the mapped
+host UID/GID that corresponds to container `10001:10001`, still with
+mode `0400` (or `0600` for the token), or use a platform secret
+mechanism that mounts the files with the correct container ownership.
+The requirement inside the container does not change: only UID/GID
+`10001:10001` should be able to read the secrets, and the token file
+must be mode `0400`/`0600`.
+
+## Start
+
+```sh
+docker compose up --build -d
+docker compose ps
+docker compose logs -f nexusq-server
+```
+
+First start performs, in order:
+
+1. Create `/var/lib/nexusq/vault.nqx` with the CLI if it does not
+   exist, using the mounted vault-password secret.
+2. Generate the local TLS certificate/key pair if neither exists.
+3. Start `nexusq-server` as UID/GID `10001:10001`.
+
+Check health from the host:
+
+```sh
+curl -k https://127.0.0.1:8443/health
+curl -k https://127.0.0.1:8443/readyz
+```
+
+For authenticated calls, send the token from the secret file without
+printing it into shell history, for example by loading it in your
+client's secret mechanism. The API itself is documented in
+[SERVER.md](SERVER.md) and [API.md](API.md).
+
+## Configuration
+
+The Compose example sets:
+
+| Variable | Value | Purpose |
+| --- | --- | --- |
+| `NEXUSQ_VAULT_PATH` | `/var/lib/nexusq/vault.nqx` | Persistent vault in the named volume. |
+| `NEXUSQ_SERVER_ADDR` | `0.0.0.0:8443` | Container-interface bind, protected by native TLS. |
+| `NEXUSQ_SERVER_TOKEN_FILE` | `/run/secrets/nexusq_server_token` | Bearer token secret file. |
+| `NEXUSQ_VAULT_PASSWORD_FILE` | `/run/secrets/nexusq_vault_password` | First-start vault creation only. |
+| `NEXUSQ_TLS_CERT_FILE` | `/var/lib/nexusq/tls/cert.pem` | TLS certificate. |
+| `NEXUSQ_TLS_KEY_FILE` | `/var/lib/nexusq/tls/key.pem` | TLS private key, mode `0600`. |
+| `RUST_LOG` | `nexusq_server=info` | Log filter. Secrets are never logged. |
+
+Other server variables are documented in [SERVER.md](SERVER.md).
+Do not change the published port to `8443:8443` or `0.0.0.0:8443:8443`
+unless you have deliberately designed the network boundary, replaced
+the self-signed certificate with a trusted one, and reviewed who can
+reach `/health`, `/readyz`, and `/metrics`.
+
+## Persistence
+
+State lives in the named volume `nexusq-data`, mounted at
+`/var/lib/nexusq`:
+
+- `vault.nqx` — the encrypted vault.
+- `tls/cert.pem` and `tls/key.pem` — local TLS identity.
+
+Stopping or recreating the container preserves the volume:
+
+```sh
+docker compose down
+docker compose up -d
+```
+
+`docker compose down -v` deletes the volume, including the vault and
+TLS key. Only use it when you intentionally want a fresh deployment
+and have a verified backup elsewhere.
+
+Back up the volume with your normal encrypted backup procedure. A
+minimal offline copy is:
+
+```sh
+docker compose stop nexusq-server
+docker run --rm \
+  -v nexusq-data:/data:ro \
+  -v "$PWD:/backup" \
+  debian:bookworm-slim \
+  tar -C /data -czf /backup/nexusq-data-backup.tgz .
+docker compose start nexusq-server
+```
+
+Treat the archive as secret material: it contains the vault and TLS
+private key. Encrypt it before moving it off the host.
+
+## Update
+
+```sh
+git pull
+docker compose build --pull
+docker compose up -d
+docker compose logs -f nexusq-server
+curl -k https://127.0.0.1:8443/readyz
+```
+
+The named volume and secret files are preserved across image updates.
+Back up the volume before updating across a release boundary.
+
+## Recovery
+
+- **Forgotten bearer token:** replace `secrets/server_token.txt` with
+  a new token of at least 32 bytes and recreate the container with
+  `docker compose up -d --force-recreate`. Clients must use the new
+  token. The vault password is separate and unchanged.
+- **Forgotten vault password:** there is no reset or backdoor. Restore
+  a vault backup whose password you know, or start again with a new
+  volume and accept the data loss.
+- **Lost or compromised TLS key:** stop the service, remove
+  `tls/cert.pem` and `tls/key.pem` from the volume (or install a new
+  operator pair), then start again. Clients must pin/trust the new
+  fingerprint. If the key may have been exposed, also rotate the
+  bearer token.
+- **Corrupt or missing vault:** stop the service, restore the volume
+  backup, verify file ownership is UID/GID `10001:10001`, then start
+  and check `/readyz` before accepting traffic.
+- **Container exits immediately:** run `docker compose logs
+  nexusq-server`. Common causes are missing secret files, secret files
+  not owned by the host UID/GID mapped to container `10001:10001`, a
+  token shorter than 32 bytes, only one TLS file present, or a TLS key
+  with permissions other than `0400`/`0600`.
+
+## Running the CLI
+
+The image includes the CLI for vault initialisation and inspection:
+
+```sh
+docker compose run --rm nexusq-server \
+  nexusq vault status /var/lib/nexusq/vault.nqx
+```
+
+Do not run a second server against the same vault while the Compose
+service is running.
+
+## What is intentionally not included
+
+- No GHCR/Docker Hub publication or release workflow.
+- No Kubernetes manifests or Helm chart.
+- No `nexusq-proxy` image or service.
+- No automatic exposure beyond host loopback.

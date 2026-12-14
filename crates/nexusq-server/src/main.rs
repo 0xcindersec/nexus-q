@@ -3,7 +3,7 @@
 mod tls;
 
 use std::{
-    env,
+    env, fs,
     net::{IpAddr, SocketAddr},
     path::PathBuf,
     result::Result as StdResult,
@@ -35,6 +35,7 @@ const DEFAULT_RATE_LIMIT: u32 = 60;
 const SESSION_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const MAX_REQUEST_BODY_BYTES: usize = 1024 * 1024;
 const MIN_SERVER_TOKEN_BYTES: usize = 32;
+const MAX_SERVER_TOKEN_FILE_BYTES: u64 = 8192;
 
 #[derive(Clone)]
 struct AppState {
@@ -79,16 +80,10 @@ impl ServerConfig {
             .map(PathBuf::from)
             .ok_or_else(|| std::io::Error::other("NEXUSQ_VAULT_PATH is required"))?;
 
-        let server_token = env::var("NEXUSQ_SERVER_TOKEN").map_err(|_| {
-            std::io::Error::other(
-                "NEXUSQ_SERVER_TOKEN is required; server refuses unauthenticated startup",
-            )
-        })?;
-        if server_token.len() < MIN_SERVER_TOKEN_BYTES {
-            return Err(
-                std::io::Error::other("NEXUSQ_SERVER_TOKEN must be at least 32 bytes").into(),
-            );
-        }
+        let server_token = load_server_token(
+            env::var_os("NEXUSQ_SERVER_TOKEN"),
+            env::var_os("NEXUSQ_SERVER_TOKEN_FILE").map(PathBuf::from),
+        )?;
 
         let addr = env::var("NEXUSQ_SERVER_ADDR")
             .unwrap_or_else(|_| DEFAULT_ADDR.into())
@@ -127,6 +122,95 @@ impl ServerConfig {
             tls_key_file,
         })
     }
+}
+
+/// Load the bearer token from exactly one source.
+///
+/// `NEXUSQ_SERVER_TOKEN_FILE` is the preferred deployment mechanism
+/// (Docker/Kubernetes secrets, systemd credentials, ...): the token never
+/// appears in the process environment. The legacy environment variable
+/// remains supported, but setting both is ambiguous and refused.
+fn load_server_token(
+    token_env: Option<std::ffi::OsString>,
+    token_file: Option<PathBuf>,
+) -> StdResult<String, Box<dyn std::error::Error>> {
+    let token = match (token_env, token_file) {
+        (Some(_), Some(_)) => {
+            return Err(std::io::Error::other(
+                "set only one of NEXUSQ_SERVER_TOKEN and NEXUSQ_SERVER_TOKEN_FILE",
+            )
+            .into());
+        }
+        (Some(value), None) => value
+            .into_string()
+            .map_err(|_| std::io::Error::other("NEXUSQ_SERVER_TOKEN must be valid UTF-8"))?,
+        (None, Some(path)) => read_secret_file(&path, "NEXUSQ_SERVER_TOKEN_FILE")?,
+        (None, None) => {
+            return Err(std::io::Error::other(
+                "NEXUSQ_SERVER_TOKEN or NEXUSQ_SERVER_TOKEN_FILE is required; server refuses unauthenticated startup",
+            )
+            .into());
+        }
+    };
+    validate_server_token(token)
+}
+
+fn validate_server_token(token: String) -> StdResult<String, Box<dyn std::error::Error>> {
+    if token.len() < MIN_SERVER_TOKEN_BYTES {
+        return Err(std::io::Error::other("server token must be at least 32 bytes").into());
+    }
+    if token
+        .bytes()
+        .any(|byte| byte == 0 || byte == b'\n' || byte == b'\r')
+    {
+        return Err(std::io::Error::other(
+            "server token must not contain NUL or newline characters",
+        )
+        .into());
+    }
+    Ok(token)
+}
+
+/// Read a secret file without ever including its contents in errors/logs.
+/// One trailing LF/CRLF is stripped so `printf %s "$token" > file` and
+/// editor-created files behave the same. On Unix the file must be mode
+/// 0400 or 0600, matching the TLS private-key rule.
+fn read_secret_file(
+    path: &std::path::Path,
+    variable: &str,
+) -> StdResult<String, Box<dyn std::error::Error>> {
+    let metadata = fs::metadata(path)
+        .map_err(|_| std::io::Error::other(format!("{variable} file cannot be read")))?;
+    if !metadata.is_file() || metadata.len() > MAX_SERVER_TOKEN_FILE_BYTES {
+        return Err(std::io::Error::other(format!(
+            "{variable} must be a regular file of at most {MAX_SERVER_TOKEN_FILE_BYTES} bytes"
+        ))
+        .into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = metadata.permissions().mode() & 0o777;
+        if mode != 0o400 && mode != 0o600 {
+            return Err(std::io::Error::other(format!(
+                "{variable} file must have mode 0400 or 0600"
+            ))
+            .into());
+        }
+    }
+    let mut contents = Zeroizing::new(
+        fs::read(path)
+            .map_err(|_| std::io::Error::other(format!("{variable} file cannot be read")))?,
+    );
+    if contents.last() == Some(&b'\n') {
+        contents.pop();
+        if contents.last() == Some(&b'\r') {
+            contents.pop();
+        }
+    }
+    String::from_utf8(contents.to_vec()).map_err(|_| {
+        std::io::Error::other(format!("{variable} file must contain valid UTF-8")).into()
+    })
 }
 
 /// Validate the TLS certificate/key pair of environment variables.
@@ -1054,6 +1138,53 @@ async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_token_sources_are_exclusive_and_required() {
+        let token = "a".repeat(32);
+        assert_eq!(
+            load_server_token(Some(token.clone().into()), None).unwrap(),
+            token
+        );
+        assert!(load_server_token(None, None).is_err());
+        assert!(
+            load_server_token(
+                Some(token.into()),
+                Some(PathBuf::from("/run/secrets/token"))
+            )
+            .is_err()
+        );
+        assert!(load_server_token(Some("too-short".into()), None).is_err());
+        assert!(load_server_token(Some(format!("{}\n", "a".repeat(32)).into()), None).is_err());
+    }
+
+    #[test]
+    fn server_token_file_strips_one_trailing_newline() {
+        let dir = std::env::temp_dir().join(format!(
+            "nexusq-server-token-file-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("token");
+        std::fs::write(&path, format!("{}\r\n", "b".repeat(32))).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        assert_eq!(
+            load_server_token(None, Some(path.clone())).unwrap(),
+            "b".repeat(32)
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(load_server_token(None, Some(path)).is_err());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn tls_pair_requires_both_files() {

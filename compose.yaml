@@ -1,0 +1,57 @@
+# Local NEXUS-Q server example (issue #241, phase 2a).
+#
+# Before the first start, create the two secret files documented in
+# docs/DOCKER.md and make them readable only by the container user on
+# the host (normally: sudo chown 10001:10001 secrets/*.txt and
+# chmod 0400 secrets/*.txt). Compose file secrets preserve host
+# ownership/permissions; uid/gid/mode attributes are not applied here.
+#   secrets/server_token.txt    (at least 32 bytes)
+#   secrets/vault_password.txt  (password for the new vault)
+#
+# The port is published only on the host loopback interface. Inside the
+# container the server binds 0.0.0.0 with native hybrid TLS 1.3, so the
+# anti-plaintext bind guard remains fully in force.
+
+services:
+  nexusq-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nexusq-server:local
+    container_name: nexusq-server
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    environment:
+      NEXUSQ_VAULT_PATH: /var/lib/nexusq/vault.nqx
+      NEXUSQ_SERVER_ADDR: 0.0.0.0:8443
+      NEXUSQ_SERVER_TOKEN_FILE: /run/secrets/nexusq_server_token
+      NEXUSQ_VAULT_PASSWORD_FILE: /run/secrets/nexusq_vault_password
+      NEXUSQ_TLS_CERT_FILE: /var/lib/nexusq/tls/cert.pem
+      NEXUSQ_TLS_KEY_FILE: /var/lib/nexusq/tls/key.pem
+      RUST_LOG: nexusq_server=info
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - nexusq-data:/var/lib/nexusq
+    secrets:
+      - source: nexusq_server_token
+        target: nexusq_server_token
+      - source: nexusq_vault_password
+        target: nexusq_vault_password
+    stop_grace_period: 35s
+
+volumes:
+  nexusq-data:
+
+secrets:
+  nexusq_server_token:
+    file: ./secrets/server_token.txt
+  nexusq_vault_password:
+    file: ./secrets/vault_password.txt

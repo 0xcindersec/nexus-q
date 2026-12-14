@@ -98,11 +98,14 @@ Then verify the package-internal checksums after extraction:
 
 The deployment environment must separately provision the vault and bearer
 token before starting nexusq-server.
-NEXUSQ_SERVER_TOKEN must contain at least 32 bytes.
+The bearer token must contain at least 32 bytes and is supplied as
+NEXUSQ_SERVER_TOKEN_FILE (preferred) or NEXUSQ_SERVER_TOKEN; set only one.
 NEXUSQ_VAULT_PATH must point to the intended vault.
 NEXUSQ_SERVER_ADDR defaults to loopback.
-NEXUSQ_TRUSTED_TLS_TERMINATION=1 is required before a non-loopback bind.
-nexusq-server does not terminate TLS itself.
+A non-loopback bind requires native TLS (NEXUSQ_TLS_CERT_FILE +
+NEXUSQ_TLS_KEY_FILE) or NEXUSQ_TRUSTED_TLS_TERMINATION=1 with an actually
+present trusted TLS-terminating boundary. nexusq-server terminates
+hybrid TLS 1.3 natively when the TLS files are configured.
 
 ## Publication boundary
 

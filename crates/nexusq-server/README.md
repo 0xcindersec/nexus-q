@@ -12,8 +12,8 @@ repository.
 
 ## Configuration
 
-Key environment variables: `NEXUSQ_VAULT_PATH`, `NEXUSQ_SERVER_TOKEN`
-(at least 32 bytes), `NEXUSQ_SERVER_ADDR` (default `127.0.0.1:8443`),
+Key environment variables: `NEXUSQ_VAULT_PATH`, `NEXUSQ_SERVER_TOKEN` or `NEXUSQ_SERVER_TOKEN_FILE`
+(at least 32 bytes; set only one), `NEXUSQ_SERVER_ADDR` (default `127.0.0.1:8443`),
 and `NEXUSQ_TLS_CERT_FILE` together with `NEXUSQ_TLS_KEY_FILE` to enable
 TLS.
 
