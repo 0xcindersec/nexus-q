@@ -39,6 +39,7 @@ env:
   BUILDER_IMAGE: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
   BUILDER_RUST: "1.100.1"
   TARGET_TRIPLE: x86_64-unknown-linux-gnu
+  APT_SNAPSHOT: "20261213T000000Z"
 
 jobs:
   validate:
@@ -53,6 +54,8 @@ jobs:
       cargo_lock_sha256: ${{ steps.v.outputs.cargo_lock_sha256 }}
       source_date_epoch: ${{ steps.v.outputs.source_date_epoch }}
       tag_object_sha: ${{ steps.v.outputs.tag_object_sha }}
+      release_ref: ${{ steps.v.outputs.release_ref }}
+      release_tag: ${{ steps.v.outputs.release_tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,12 +106,17 @@ jobs:
           else
             echo "Unknown mode $MODE" >&2; exit 1
           fi
+          release_ref="$GITHUB_REF"
+          release_tag=""
+          if [[ -n "$tag_object_sha" ]]; then release_tag="v${EXPECTED_VERSION}"; fi
           {
             echo "version=$EXPECTED_VERSION"
             echo "commit=$commit"
             echo "cargo_lock_sha256=$lock_sha"
             echo "source_date_epoch=$epoch"
             echo "tag_object_sha=$tag_object_sha"
+            echo "release_ref=$release_ref"
+            echo "release_tag=$release_tag"
           } >> "$GITHUB_OUTPUT"
           {
             echo "### Release validation"
@@ -140,8 +148,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates clang cmake pkg-config python3
+          cat > /etc/apt/sources.list.d/debian.sources <<EOF
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian/${APT_SNAPSHOT}
+          Suites: bookworm bookworm-updates
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian-security/${APT_SNAPSHOT}
+          Suites: bookworm-security
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          EOF
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends ca-certificates clang cmake pkg-config python3 python3-jsonschema
           rm -rf /var/lib/apt/lists/*
           rustup component add rustfmt clippy
           rustc -Vv
@@ -186,8 +207,21 @@ jobs:
           LOCK_SHA: ${{ needs.validate.outputs.cargo_lock_sha256 }}
         run: |
           set -euo pipefail
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates clang cmake pkg-config python3
+          cat > /etc/apt/sources.list.d/debian.sources <<EOF
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian/${APT_SNAPSHOT}
+          Suites: bookworm bookworm-updates
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian-security/${APT_SNAPSHOT}
+          Suites: bookworm-security
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          EOF
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends ca-certificates clang cmake pkg-config python3 python3-jsonschema
           rm -rf /var/lib/apt/lists/*
           rustc --version | grep -E '^rustc 1\.100\.1 \('
           export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=/build --remap-path-prefix=$CARGO_HOME=/cargo"
@@ -196,6 +230,7 @@ jobs:
           ./deploy/package-release.sh dist-a
           cp "dist-a/nexusq-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" release-a/
           python3 scripts/generate-release-sbom.py --version "$VERSION" --commit "$COMMIT" --output "release-a/nexusq-v${VERSION}-sbom.cdx.json"
+          python3 scripts/validate-release-sbom.py "release-a/nexusq-v${VERSION}-sbom.cdx.json"
           python3 - <<'PY'
           import json, os, subprocess
           def out(*cmd): return subprocess.check_output(cmd, text=True).strip()
@@ -210,7 +245,8 @@ jobs:
             "commit":os.environ["COMMIT"],
             "cargo_lock_sha256":os.environ["LOCK_SHA"],
             "os_release":open("/etc/os-release").read(),
-            "apt_packages":{p:out("dpkg-query","-W","-f=${Version}",p) for p in ["ca-certificates","clang","cmake","pkg-config","python3"]},
+            "apt_snapshot":os.environ["APT_SNAPSHOT"],
+            "apt_packages":dict(sorted(line.split("=",1) for line in out("dpkg-query","-W","-f=${Package}=${Version}\n").splitlines())),
           }
           open("release-a/builder-info.json","w").write(json.dumps(info,indent=2)+"\n")
           PY
@@ -251,8 +287,21 @@ jobs:
           LOCK_SHA: ${{ needs.validate.outputs.cargo_lock_sha256 }}
         run: |
           set -euo pipefail
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates clang cmake pkg-config python3
+          cat > /etc/apt/sources.list.d/debian.sources <<EOF
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian/${APT_SNAPSHOT}
+          Suites: bookworm bookworm-updates
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian-security/${APT_SNAPSHOT}
+          Suites: bookworm-security
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          EOF
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends ca-certificates clang cmake pkg-config python3 python3-jsonschema
           rm -rf /var/lib/apt/lists/*
           rustc --version | grep -E '^rustc 1\.100\.1 \('
           export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=/build --remap-path-prefix=$CARGO_HOME=/cargo"
@@ -261,6 +310,7 @@ jobs:
           ./deploy/package-release.sh dist-b
           cp "dist-b/nexusq-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" release-b/
           python3 scripts/generate-release-sbom.py --version "$VERSION" --commit "$COMMIT" --output "release-b/nexusq-v${VERSION}-sbom.cdx.json"
+          python3 scripts/validate-release-sbom.py "release-b/nexusq-v${VERSION}-sbom.cdx.json"
           python3 - <<'PY'
           import json, os, subprocess
           def out(*cmd): return subprocess.check_output(cmd, text=True).strip()
@@ -275,7 +325,8 @@ jobs:
             "commit":os.environ["COMMIT"],
             "cargo_lock_sha256":os.environ["LOCK_SHA"],
             "os_release":open("/etc/os-release").read(),
-            "apt_packages":{p:out("dpkg-query","-W","-f=${Version}",p) for p in ["ca-certificates","clang","cmake","pkg-config","python3"]},
+            "apt_snapshot":os.environ["APT_SNAPSHOT"],
+            "apt_packages":dict(sorted(line.split("=",1) for line in out("dpkg-query","-W","-f=${Package}=${Version}\n").splitlines())),
           }
           open("release-b/builder-info.json","w").write(json.dumps(info,indent=2)+"\n")
           PY
@@ -347,8 +398,8 @@ jobs:
           RELEASE_DIRECTORY=release \
           RELEASE_VERSION="$VERSION" \
           RELEASE_SHA="$COMMIT" \
-          RELEASE_REF="refs/tags/v${VERSION}" \
-          RELEASE_TAG="v${VERSION}" \
+          RELEASE_REF="${{ needs.validate.outputs.release_ref }}" \
+          RELEASE_TAG="${{ needs.validate.outputs.release_tag }}" \
           RELEASE_TAG_OBJECT_SHA="$TAG_OBJECT_SHA" \
           RELEASE_MODE="$MODE" \
           RELEASE_WORKFLOW_PATH=".github/workflows/release.yml" \
@@ -405,29 +456,17 @@ jobs:
             echo "No tag, GitHub Release, attestation or publication was created."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  publish-approval:
-    name: Protected publish approval
-    if: inputs.mode == 'publish'
-    needs: [validate, assemble-evidence]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    environment: release-production
-    steps:
-      - name: Approval gate
-        run: echo "Approved for v${{ needs.validate.outputs.version }} at ${{ needs.validate.outputs.commit }}"
-
   attest-and-publish:
     name: Attest, draft, verify and publish release
     if: inputs.mode == 'publish'
-    needs: [validate, publish-approval]
+    needs: [validate, assemble-evidence]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
       id-token: write
       attestations: write
+    environment: release-production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

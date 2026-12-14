@@ -41,14 +41,14 @@ claimed when hashes differ.
 Evidence contains exactly five assets: Linux x86_64 tarball, CycloneDX
 SBOM, provenance JSON, `release-manifest.json` and `SHA256SUMS`.
 Provenance records the real in-container `rustc -Vv`, Cargo version,
-builder image digest, apt package versions, Cargo.lock SHA-256, commit,
+builder image digest, pinned Debian snapshot timestamp, all installed apt package versions, Cargo.lock SHA-256, commit,
 tag object when present, target and workflow run.
 
 ## Publish
 
 Dispatch from the annotated tag ref with `mode=publish` and
 `confirm_publish` exactly `PUBLISH v<version>`. After protected
-environment approval, the publish job revalidates tag, commit,
+environment approval on the `attest-and-publish` job itself, that job revalidates tag, commit,
 confirmation and absent release, creates GitHub Artifact Attestations
 for provenance and SBOM, creates a draft release, downloads and
 verifies its assets, checksums and attestations, and only then
@@ -58,3 +58,5 @@ for inspection and must not be silently overwritten.
 Crates.io and GHCR publication remain separate workflows and separate
 authorisations. ARM64, macOS and Windows artifacts/gates are out of
 scope for this workflow.
+
+The SBOM serial number is a deterministic `urn:uuid:` value and both independent builds validate the SBOM against the vendored official CycloneDX 1.5 JSON schema. Dry-run provenance records the real `GITHUB_REF`; tag fields remain empty unless a verified annotated tag exists.

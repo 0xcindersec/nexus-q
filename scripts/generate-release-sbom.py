@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate deterministic CycloneDX SBOM for a NEXUS-Q binary release."""
 from __future__ import annotations
-import argparse, hashlib, json, subprocess, tomllib
+import argparse, hashlib, json, subprocess, tomllib, uuid
 from collections import Counter
 from pathlib import Path
 
@@ -43,7 +43,7 @@ def main():
         deps.append({"ref":ref(packages[pid]),"dependsOn":sorted({ref(packages[d]) for d in edges(nodes[pid]) if d in reachable})})
     deps.append({"ref":root_ref,"dependsOn":sorted({ref(packages[m]) for m in members if m in reachable})})
     serial_src=f"{a.version}:{a.commit}:{hashlib.sha256(Path('Cargo.lock').read_bytes()).hexdigest()}"
-    bom={"bomFormat":"CycloneDX","specVersion":"1.5","serialNumber":f"urn:nexusq:release:{a.version}:{hashlib.sha256(serial_src.encode()).hexdigest()[:16]}","version":1,
+    bom={"bomFormat":"CycloneDX","specVersion":"1.5","serialNumber":f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, serial_src)}","version":1,
       "metadata":{"component":{"type":"application","bom-ref":root_ref,"name":"nexusq","version":a.version}},
       "components":components,"dependencies":deps}
     out=Path(a.output); out.parent.mkdir(parents=True,exist_ok=True); out.write_text(json.dumps(bom,indent=2,sort_keys=False)+"\n")

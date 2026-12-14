@@ -83,6 +83,14 @@ def validate(root: Path) -> list[str]:
         if f"image: {image}@{digest}" not in release: err("release.yml must build inside policy builder container digest")
         if release.count(f"image: {image}@{digest}") < 3: err("release.yml quality and both builds must use pinned builder container")
         if "environment: release-production" not in release: err("release.yml publish approval must use release-production environment")
+        if 'APT_SNAPSHOT: "20261213T000000Z"' not in release: err("release.yml APT snapshot must be pinned")
+        if release.count("snapshot.debian.org/archive/debian/${APT_SNAPSHOT}") < 3: err("release.yml quality and both builds must use Debian snapshot")
+        if release.count("snapshot.debian.org/archive/debian-security/${APT_SNAPSHOT}") < 3: err("release.yml quality and both builds must use Debian security snapshot")
+        if "deb.debian.org" in release or "security.debian.org" in release: err("release.yml must not use moving Debian mirrors")
+        if 'RELEASE_REF="${{ needs.validate.outputs.release_ref }}"' not in release: err("release.yml provenance must record real GITHUB_REF via validate output")
+        if 'RELEASE_TAG="${{ needs.validate.outputs.release_tag }}"' not in release: err("release.yml provenance tag must come from verified tag identity")
+        if 'RELEASE_REF="refs/tags/v${VERSION}"' in release or 'RELEASE_TAG="v${VERSION}"' in release: err("release.yml must not fabricate tag provenance in dry-run")
+        if release.count("scripts/validate-release-sbom.py") < 2: err("release.yml both builds must validate CycloneDX SBOM schema")
         if "inputs.mode == 'publish'" not in release: err("release.yml publish jobs must be mode-gated")
         if "inputs.mode == 'dry-run'" not in release: err("release.yml dry-run verification must be mode-gated")
         if "--draft \\" not in release or "--draft=false" not in release: err("release.yml must draft, verify, then finalise")
@@ -100,6 +108,10 @@ def validate(root: Path) -> list[str]:
                 err("release.yml contents: write outside attest-and-publish")
             if "attestations: write" in sec and not sec.startswith("attest-and-publish:"):
                 err("release.yml attestations: write outside attest-and-publish")
+            if sec.startswith("attest-and-publish:") and "environment: release-production" not in sec:
+                err("release.yml environment release-production must be on attest-and-publish job")
+            if "environment: release-production" in sec and not sec.startswith("attest-and-publish:"):
+                err("release.yml environment release-production outside attest-and-publish")
     compose=text("compose.yaml")
     for arg in ("CARGO_LOCK_SHA256","IMAGE_REVISION"):
         if f"{arg}: ${{{arg}:-unknown}}" not in compose:
