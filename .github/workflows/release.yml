@@ -1,0 +1,564 @@
+name: Release (manual, Linux x86_64)
+
+# Generalised stable binary release workflow. The historical v4.2.0
+# workflow (.github/workflows/v4-release.yml) is frozen and untouched.
+# Dry-run never creates tags, releases or attestations and never
+# publishes. Publish requires an annotated tag, exact confirmation,
+# a nonexistent release and the protected release-production
+# environment (see docs/RELEASE_PROCESS.md; the environment must be
+# pre-created with a required reviewer and v* tag restriction --
+# declaring it here does not create that protection).
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run validates evidence only; publish creates the GitHub Release"
+        required: true
+        type: choice
+        options: [dry-run, publish]
+        default: dry-run
+      expected_version:
+        description: "Exact stable version without v prefix, e.g. 4.3.0"
+        required: true
+        type: string
+      confirm_publish:
+        description: "Publish only: exactly PUBLISH v<expected_version>; empty for dry-run"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.mode }}-${{ inputs.expected_version }}
+  cancel-in-progress: false
+
+env:
+  BUILDER_IMAGE: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
+  BUILDER_RUST: "1.100.1"
+  TARGET_TRIPLE: x86_64-unknown-linux-gnu
+  APT_SNAPSHOT: "20261213T000000Z"
+
+jobs:
+  validate:
+    name: Validate release inputs and identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      commit: ${{ steps.v.outputs.commit }}
+      cargo_lock_sha256: ${{ steps.v.outputs.cargo_lock_sha256 }}
+      source_date_epoch: ${{ steps.v.outputs.source_date_epoch }}
+      tag_object_sha: ${{ steps.v.outputs.tag_object_sha }}
+      release_ref: ${{ steps.v.outputs.release_ref }}
+      release_tag: ${{ steps.v.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Validate mode, version, notes, commit and tag identity
+        id: v
+        env:
+          MODE: ${{ inputs.mode }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          CONFIRM_PUBLISH: ${{ inputs.confirm_publish }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, sys
+          v=os.environ["EXPECTED_VERSION"]
+          if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", v):
+              sys.exit(f"expected_version must be stable semver x.y.z: {v!r}")
+          if tuple(map(int,v.split("."))) <= (4,2,0):
+              sys.exit("expected_version must be greater than historical 4.2.0")
+          PY
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          test "$version" = "$EXPECTED_VERSION"
+          test -s "docs/releases/v${EXPECTED_VERSION}.md"
+          commit="$(git rev-parse HEAD)"
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$commit" origin/main
+          lock_sha="$(sha256sum Cargo.lock | cut -d' ' -f1)"
+          epoch="$(git log -1 --format=%ct "$commit")"
+          tag_object_sha=""
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v${EXPECTED_VERSION}" >/tmp/tagref.json 2>/dev/null; then
+            test "$(python3 -c 'import json; print(json.load(open("/tmp/tagref.json"))["object"]["type"])')" = tag
+            tag_object_sha="$(python3 -c 'import json; print(json.load(open("/tmp/tagref.json"))["object"]["sha"])')"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object_sha" --jq .object.type)" = commit
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object_sha" --jq .object.sha)" = "$commit"
+          fi
+          if [[ "$MODE" == "dry-run" ]]; then
+            test -z "$CONFIRM_PUBLISH"
+            echo "Dry-run: no tag, release, attestation or publication will be created."
+          elif [[ "$MODE" == "publish" ]]; then
+            test "$GITHUB_REF" = "refs/tags/v${EXPECTED_VERSION}"
+            test "$CONFIRM_PUBLISH" = "PUBLISH v${EXPECTED_VERSION}"
+            test -n "$tag_object_sha"
+            if gh release view "v${EXPECTED_VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release v${EXPECTED_VERSION} already exists; refusing to overwrite." >&2; exit 1
+            fi
+          else
+            echo "Unknown mode $MODE" >&2; exit 1
+          fi
+          release_ref="$GITHUB_REF"
+          release_tag=""
+          if [[ -n "$tag_object_sha" ]]; then release_tag="v${EXPECTED_VERSION}"; fi
+          {
+            echo "version=$EXPECTED_VERSION"
+            echo "commit=$commit"
+            echo "cargo_lock_sha256=$lock_sha"
+            echo "source_date_epoch=$epoch"
+            echo "tag_object_sha=$tag_object_sha"
+            echo "release_ref=$release_ref"
+            echo "release_tag=$release_tag"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release validation"
+            echo "- Mode: $MODE"
+            echo "- Version: $EXPECTED_VERSION"
+            echo "- Commit: $commit"
+            echo "- Cargo.lock SHA-256: $lock_sha"
+            echo "- Tag object: ${tag_object_sha:-not-created}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  quality-gate:
+    name: Quality gate in pinned builder container
+    needs: [validate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    container:
+      image: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
+    env:
+      CARGO_INCREMENTAL: "0"
+      TZ: UTC
+      LC_ALL: C
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+      - name: Install native build dependencies and verify builder
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /etc/apt/sources.list.d/debian.sources <<EOF
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian/${APT_SNAPSHOT}
+          Suites: bookworm bookworm-updates
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian-security/${APT_SNAPSHOT}
+          Suites: bookworm-security
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          EOF
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends ca-certificates clang cmake pkg-config python3 python3-jsonschema
+          rm -rf /var/lib/apt/lists/*
+          rustup component add rustfmt clippy
+          rustc -Vv
+          rustc --version | grep -E '^rustc 1\.100\.1 \('
+          cargo --version | grep -E '^cargo 1\.100\.1 \('
+      - name: Format, check, clippy and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check
+          cargo check --workspace --exclude nexusq-py --locked
+          cargo clippy --workspace --exclude nexusq-py --all-targets --locked -- -D warnings
+          cargo test --workspace --exclude nexusq-py --locked
+          cargo test --workspace --exclude nexusq-py --locked --release
+
+  build-a:
+    name: Independent build A (pinned container)
+    needs: [validate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    container:
+      image: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
+    env:
+      CARGO_INCREMENTAL: "0"
+      TZ: UTC
+      LC_ALL: C
+      ZERO_AR_DATE: "1"
+      SOURCE_DATE_EPOCH: ${{ needs.validate.outputs.source_date_epoch }}
+      NEXUSQ_EXPECTED_VERSION: ${{ needs.validate.outputs.version }}
+      NEXUSQ_PACKAGE_TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+      - name: Build, package, SBOM and builder provenance
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+          LOCK_SHA: ${{ needs.validate.outputs.cargo_lock_sha256 }}
+        run: |
+          set -euo pipefail
+          cat > /etc/apt/sources.list.d/debian.sources <<EOF
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian/${APT_SNAPSHOT}
+          Suites: bookworm bookworm-updates
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian-security/${APT_SNAPSHOT}
+          Suites: bookworm-security
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          EOF
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends ca-certificates clang cmake pkg-config python3 python3-jsonschema
+          rm -rf /var/lib/apt/lists/*
+          rustc --version | grep -E '^rustc 1\.100\.1 \('
+          export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=/build --remap-path-prefix=$CARGO_HOME=/cargo"
+          cargo build --workspace --exclude nexusq-py --locked --release
+          mkdir -p dist-a release-a
+          ./deploy/package-release.sh dist-a
+          cp "dist-a/nexusq-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" release-a/
+          python3 scripts/generate-release-sbom.py --version "$VERSION" --commit "$COMMIT" --output "release-a/nexusq-v${VERSION}-sbom.cdx.json"
+          python3 scripts/validate-release-sbom.py "release-a/nexusq-v${VERSION}-sbom.cdx.json"
+          python3 - <<'PY'
+          import json, os, subprocess
+          def out(*cmd): return subprocess.check_output(cmd, text=True).strip()
+          info={
+            "rust_version":"1.100.1",
+            "rustc_verbose":out("rustc","-Vv"),
+            "cargo_version":out("cargo","--version"),
+            "docker_image":"rust:1.100.1-bookworm",
+            "docker_image_digest":"sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85",
+            "built_inside_builder_container":True,
+            "target":"x86_64-unknown-linux-gnu",
+            "commit":os.environ["COMMIT"],
+            "cargo_lock_sha256":os.environ["LOCK_SHA"],
+            "os_release":open("/etc/os-release").read(),
+            "apt_snapshot":os.environ["APT_SNAPSHOT"],
+            "apt_packages":dict(sorted(line.split("=",1) for line in out("dpkg-query","-W","-f=${Package}=${Version}\n").splitlines())),
+          }
+          open("release-a/builder-info.json","w").write(json.dumps(info,indent=2)+"\n")
+          PY
+          sha256sum release-a/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-build-a
+          path: release-a/
+          if-no-files-found: error
+          retention-days: 30
+
+  build-b:
+    name: Independent build B (pinned container)
+    needs: [validate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    container:
+      image: rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
+    env:
+      CARGO_INCREMENTAL: "0"
+      TZ: UTC
+      LC_ALL: C
+      ZERO_AR_DATE: "1"
+      SOURCE_DATE_EPOCH: ${{ needs.validate.outputs.source_date_epoch }}
+      NEXUSQ_EXPECTED_VERSION: ${{ needs.validate.outputs.version }}
+      NEXUSQ_PACKAGE_TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+      - name: Build, package, SBOM and builder provenance
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+          LOCK_SHA: ${{ needs.validate.outputs.cargo_lock_sha256 }}
+        run: |
+          set -euo pipefail
+          cat > /etc/apt/sources.list.d/debian.sources <<EOF
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian/${APT_SNAPSHOT}
+          Suites: bookworm bookworm-updates
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+          Types: deb
+          URIs: https://snapshot.debian.org/archive/debian-security/${APT_SNAPSHOT}
+          Suites: bookworm-security
+          Components: main
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          EOF
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends ca-certificates clang cmake pkg-config python3 python3-jsonschema
+          rm -rf /var/lib/apt/lists/*
+          rustc --version | grep -E '^rustc 1\.100\.1 \('
+          export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=/build --remap-path-prefix=$CARGO_HOME=/cargo"
+          cargo build --workspace --exclude nexusq-py --locked --release
+          mkdir -p dist-b release-b
+          ./deploy/package-release.sh dist-b
+          cp "dist-b/nexusq-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" release-b/
+          python3 scripts/generate-release-sbom.py --version "$VERSION" --commit "$COMMIT" --output "release-b/nexusq-v${VERSION}-sbom.cdx.json"
+          python3 scripts/validate-release-sbom.py "release-b/nexusq-v${VERSION}-sbom.cdx.json"
+          python3 - <<'PY'
+          import json, os, subprocess
+          def out(*cmd): return subprocess.check_output(cmd, text=True).strip()
+          info={
+            "rust_version":"1.100.1",
+            "rustc_verbose":out("rustc","-Vv"),
+            "cargo_version":out("cargo","--version"),
+            "docker_image":"rust:1.100.1-bookworm",
+            "docker_image_digest":"sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85",
+            "built_inside_builder_container":True,
+            "target":"x86_64-unknown-linux-gnu",
+            "commit":os.environ["COMMIT"],
+            "cargo_lock_sha256":os.environ["LOCK_SHA"],
+            "os_release":open("/etc/os-release").read(),
+            "apt_snapshot":os.environ["APT_SNAPSHOT"],
+            "apt_packages":dict(sorted(line.split("=",1) for line in out("dpkg-query","-W","-f=${Package}=${Version}\n").splitlines())),
+          }
+          open("release-b/builder-info.json","w").write(json.dumps(info,indent=2)+"\n")
+          PY
+          sha256sum release-b/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-build-b
+          path: release-b/
+          if-no-files-found: error
+          retention-days: 30
+
+  compare-reproducibility:
+    name: Compare independent builds byte for byte
+    needs: [validate, build-a, build-b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-build-a
+          path: release-a
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-build-b
+          path: release-b
+      - name: Byte-identical tarball, SBOM and builder info required
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in "nexusq-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" "nexusq-v${VERSION}-sbom.cdx.json" builder-info.json; do
+            cmp "release-a/$f" "release-b/$f"
+            sha256sum "release-a/$f" "release-b/$f"
+          done
+          echo "Independent builds are byte-identical." >> "$GITHUB_STEP_SUMMARY"
+
+  assemble-evidence:
+    name: Assemble provenance, manifest and checksums
+    needs: [validate, quality-gate, compare-reproducibility]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-build-a
+          path: build-a
+      - name: Generate and verify evidence
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+          LOCK_SHA: ${{ needs.validate.outputs.cargo_lock_sha256 }}
+          TAG_OBJECT_SHA: ${{ needs.validate.outputs.tag_object_sha }}
+          MODE: ${{ inputs.mode }}
+          SOURCE_DATE_EPOCH: ${{ needs.validate.outputs.source_date_epoch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp "build-a/nexusq-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" release/
+          cp "build-a/nexusq-v${VERSION}-sbom.cdx.json" release/
+          RELEASE_DIRECTORY=release \
+          RELEASE_VERSION="$VERSION" \
+          RELEASE_SHA="$COMMIT" \
+          RELEASE_REF="${{ needs.validate.outputs.release_ref }}" \
+          RELEASE_TAG="${{ needs.validate.outputs.release_tag }}" \
+          RELEASE_TAG_OBJECT_SHA="$TAG_OBJECT_SHA" \
+          RELEASE_MODE="$MODE" \
+          RELEASE_WORKFLOW_PATH=".github/workflows/release.yml" \
+          RELEASE_BUILDER_INFO="build-a/builder-info.json" \
+          RELEASE_CARGO_LOCK_SHA256="$LOCK_SHA" \
+          RELEASE_TARGET="x86_64-unknown-linux-gnu" \
+          RELEASE_INDEPENDENT_BUILDS=2 \
+          RELEASE_BYTE_IDENTICAL=true \
+          RELEASE_EXPECTED_PAYLOAD="nexusq-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz,nexusq-v${VERSION}-sbom.cdx.json" \
+          python3 scripts/release-evidence.py
+          (cd release && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import json, os
+          v=os.environ["VERSION"]
+          prov=json.load(open(f"release/nexusq-v{v}-provenance.json"))
+          man=json.load(open("release/release-manifest.json"))
+          sbom=json.load(open(f"release/nexusq-v{v}-sbom.cdx.json"))
+          assert prov["builder"]["built_inside_builder_container"] is True
+          assert prov["builder"]["rust_version"]=="1.100.1"
+          assert prov["cargo_lock_sha256"]==os.environ["LOCK_SHA"]
+          assert man["version"]==v and man["commit"]==os.environ["COMMIT"]
+          assert sbom["metadata"]["component"]["version"]==v
+          print("Evidence coherence OK")
+          PY
+          ls -l release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nexusq-v${{ needs.validate.outputs.version }}-release-evidence
+          path: release/
+          if-no-files-found: error
+          retention-days: 90
+
+  verify-dry-run:
+    name: Verify dry-run evidence (no publication effects)
+    if: inputs.mode == 'dry-run'
+    needs: [validate, assemble-evidence]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nexusq-v${{ needs.validate.outputs.version }}-release-evidence
+          path: release
+      - name: Verify checksums and declare no publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd release && sha256sum -c SHA256SUMS)
+          test "$(find release -maxdepth 1 -type f | wc -l)" = 5
+          {
+            echo "### Dry-run complete"
+            echo "No tag, GitHub Release, attestation or publication was created."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  attest-and-publish:
+    name: Attest, draft, verify and publish release
+    if: inputs.mode == 'publish'
+    needs: [validate, assemble-evidence]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    environment: release-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nexusq-v${{ needs.validate.outputs.version }}-release-evidence
+          path: release
+      - name: Revalidate tag, confirmation and absent release
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+          CONFIRM_PUBLISH: ${{ inputs.confirm_publish }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/tags/v${VERSION}"
+          test "$CONFIRM_PUBLISH" = "PUBLISH v${VERSION}"
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          tag_object_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v${VERSION}" --jq .object.sha)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v${VERSION}" --jq .object.type)" = tag
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object_sha" --jq .object.sha)" = "$COMMIT"
+          if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite or reuse draft." >&2; exit 1
+          fi
+          (cd release && sha256sum -c SHA256SUMS)
+      - name: Attest build provenance for release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release/nexusq-v${{ needs.validate.outputs.version }}-x86_64-unknown-linux-gnu.tar.gz
+            release/nexusq-v${{ needs.validate.outputs.version }}-sbom.cdx.json
+            release/nexusq-v${{ needs.validate.outputs.version }}-provenance.json
+            release/release-manifest.json
+            release/SHA256SUMS
+      - name: Attest SBOM for tarball
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/nexusq-v${{ needs.validate.outputs.version }}-x86_64-unknown-linux-gnu.tar.gz
+          sbom-path: release/nexusq-v${{ needs.validate.outputs.version }}-sbom.cdx.json
+      - name: Create draft, verify assets and attestations, then publish
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="$(sed -n 's/^# //p' "docs/releases/v${VERSION}.md" | head -n 1)"
+          test -n "$title" || title="NEXUS-Q v${VERSION}"
+          gh release create "v${VERSION}" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --draft \
+            --title "$title" \
+            --notes-file "docs/releases/v${VERSION}.md"
+          rm -rf verify-draft && mkdir verify-draft
+          gh release download "v${VERSION}" --repo "$GITHUB_REPOSITORY" --dir verify-draft
+          (cd verify-draft && sha256sum -c SHA256SUMS)
+          for f in verify-draft/*; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "refs/tags/v${VERSION}"
+          done
+          gh release edit "v${VERSION}" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "Published v${VERSION}; draft was verified before finalising." >> "$GITHUB_STEP_SUMMARY"
+
+  verify-published:
+    name: Verify published release
+    if: inputs.mode == 'publish'
+    needs: [validate, attest-and-publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Download and verify published assets and attestations
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
+          mkdir published
+          gh release download "v${VERSION}" --repo "$GITHUB_REPOSITORY" --dir published
+          test "$(find published -maxdepth 1 -type f | wc -l)" = 5
+          (cd published && sha256sum -c SHA256SUMS)
+          for f in published/*; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "refs/tags/v${VERSION}"
+          done
