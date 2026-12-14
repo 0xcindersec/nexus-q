@@ -20,7 +20,7 @@ jobs:
     outputs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Classify changed paths (fail closed to full CI)
@@ -87,7 +87,7 @@ jobs:
             features: default
             library: nexusq.dll
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.checkout_ref || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
