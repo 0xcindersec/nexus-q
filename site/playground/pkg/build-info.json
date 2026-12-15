@@ -3,9 +3,9 @@
   "package": "nexusq-wasm",
   "workspace_version": "4.2.0",
   "producer": {
-    "source_commit": "46d1f9fcaffc7d8ea51b2c1e1891243b7826b9b8",
-    "workflow_run_id": "49557677581",
-    "artifact_id": "16886934336"
+    "source_commit": "3ff9e17ee71da6e188d818a955e3817a7bda8a9c",
+    "workflow_run_id": "49628181782",
+    "artifact_id": "16921596950"
   },
   "binary_input_paths": [
     "Cargo.toml",
@@ -15,7 +15,7 @@
     "crates/nexusq-ml-kem",
     "crates/nexusq-wasm"
   ],
-  "binary_input_digest_sha256": "85e337acb9c6419f3490407242bf034b6cac91579a84338c234f7e4207524b69",
+  "binary_input_digest_sha256": "883ad0cfd6d08eb95ed346b77013f0176ff3b12eacf476f5a1634e0a91db8074",
   "verification_files_excluded_from_digest": [
     "scripts/wasm-provenance.py",
     ".github/workflows/playground-wasm.yml",
@@ -43,20 +43,20 @@
   ],
   "files": {
     "nexusq_wasm.d.ts": {
-      "sha256": "dadfa5f9452b53a0629c3f360d9614e96ee892a0ef76a8472a3e5a4589a7fc16",
-      "size": 4217
+      "sha256": "04dfec6b8284f84fa50d941d52eec71db70365f8fe280a3bbac485eb06653a71",
+      "size": 6071
     },
     "nexusq_wasm.js": {
-      "sha256": "4813c67e31494c53076bc3d2ec9fb3abd40cff26b13990cc06e664df23747157",
-      "size": 15607
+      "sha256": "984ac162229e67afd95fa7eb4a111a7af0273cad53f6f2a36611efb421c17bab",
+      "size": 21794
     },
     "nexusq_wasm_bg.wasm": {
-      "sha256": "e3483806910dd75e00aa04e61849c2cbd30d136ca2275bcfd9e412c465536965",
-      "size": 162770
+      "sha256": "3771029caa8836147907b0e985e2866b44ca6bf3c94378ba04561cc2a7c6cd98",
+      "size": 287089
     },
     "nexusq_wasm_bg.wasm.d.ts": {
-      "sha256": "dc07f020ff45148f71474f3c4a967ab4fd6ea7fe50b64f6edb418c088cbbb27b",
-      "size": 1302
+      "sha256": "e73570273940372ee04347a4fcc34dd0983741fcb6914e3bdf03cdb428c0b3d7",
+      "size": 1900
     },
     "package.json": {
       "sha256": "fa2ab219e95b64ad012c73c0065827c5b4b6d8570ec68de32f8c38db64fbfa1f",
