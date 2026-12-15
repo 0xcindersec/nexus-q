@@ -62,6 +62,13 @@ jobs:
           wasm-pack build crates/nexusq-wasm --target web --release --no-opt --out-dir "$RUNNER_TEMP/pkg-a" --out-name nexusq_wasm
           wasm-pack build crates/nexusq-wasm --target web --release --no-opt --out-dir "$RUNNER_TEMP/pkg-b" --out-name nexusq_wasm
           diff -r "$RUNNER_TEMP/pkg-a" "$RUNNER_TEMP/pkg-b"
+      - name: Verify wasm-bindgen CLI actually used by wasm-pack
+        run: |
+          mapfile -t bindgen_bins < <(find "$HOME/.cache/.wasm-pack" -type f -name wasm-bindgen -perm -111 2>/dev/null)
+          test "${#bindgen_bins[@]}" -ge 1
+          for bindgen in "${bindgen_bins[@]}"; do
+            "$bindgen" --version | grep -Fx 'wasm-bindgen 0.2.129'
+          done
       - name: Verify committed package freshness and provenance
         run: |
           python3 scripts/wasm-provenance.py check \

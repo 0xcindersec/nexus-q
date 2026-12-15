@@ -23,16 +23,22 @@ PACKAGE_FILES = [
     "nexusq_wasm_bg.wasm.d.ts",
     "package.json",
 ]
-INPUT_PATHS = [
+# Only files that determine the generated package contents. These existed at
+# the producer commit and are the sole inputs to binary_input_digest_sha256.
+BINARY_INPUT_PATHS = [
     "Cargo.toml",
     "Cargo.lock",
     "crates/nexusq-core",
     "crates/nexusq-ml-dsa",
     "crates/nexusq-ml-kem",
     "crates/nexusq-wasm",
-    "scripts/build-playground-wasm.sh",
+]
+# Verification/provenance files were added after the producer run. They are
+# listed for separation only and are deliberately excluded from the digest.
+VERIFICATION_FILES = [
     "scripts/wasm-provenance.py",
     ".github/workflows/playground-wasm.yml",
+    "site/playground/pkg/build-info.json",
 ]
 BUILD_FLAGS = [
     "wasm-pack",
@@ -42,6 +48,8 @@ BUILD_FLAGS = [
     "web",
     "--release",
     "--no-opt",
+    "--out-dir",
+    "<output-dir>",
     "--out-name",
     "nexusq_wasm",
 ]
@@ -63,7 +71,7 @@ def sha256_file(path: Path) -> str:
 
 def input_files() -> list[Path]:
     files: list[Path] = []
-    for relative in INPUT_PATHS:
+    for relative in BINARY_INPUT_PATHS:
         path = ROOT / relative
         if path.is_dir():
             files.extend(p for p in sorted(path.rglob("*")) if p.is_file())
@@ -107,18 +115,30 @@ def package_entries(pkg: Path) -> dict:
 def build_manifest(pkg: Path, source_commit: str, source_run_id: str,
                    artifact_id: str) -> dict:
     return {
-        "schema": 1,
+        "schema": 2,
         "package": "nexusq-wasm",
         "workspace_version": workspace_version(),
-        "source_commit": source_commit,
-        "source_workflow_run_id": source_run_id,
-        "source_artifact_id": artifact_id,
-        "input_digest_sha256": input_digest(),
+        "producer": {
+            "source_commit": source_commit,
+            "workflow_run_id": source_run_id,
+            "artifact_id": artifact_id,
+        },
+        "binary_input_paths": BINARY_INPUT_PATHS,
+        "binary_input_digest_sha256": input_digest(),
+        "verification_files_excluded_from_digest": VERIFICATION_FILES,
         "cargo_lock_sha256": sha256_file(ROOT / "Cargo.lock"),
         "tools": TOOLS,
         "build_flags": BUILD_FLAGS,
         "files": package_entries(pkg),
     }
+
+
+def locked_wasm_bindgen_version() -> str:
+    text = (ROOT / "Cargo.lock").read_text(encoding="utf-8")
+    match = re.search(r'\[\[package\]\]\nname = "wasm-bindgen"\nversion = "([^"]+)"', text)
+    if not match:
+        raise SystemExit("wasm-bindgen version not found in Cargo.lock")
+    return match.group(1)
 
 
 def fail(message: str) -> None:
@@ -131,16 +151,22 @@ def check(args: argparse.Namespace) -> None:
     committed = Path(args.pkg)
     rebuilt = Path(args.rebuilt)
 
-    if manifest.get("schema") != 1:
+    if manifest.get("schema") != 2:
         fail("unsupported manifest schema")
     if manifest.get("workspace_version") != workspace_version():
         fail("manifest workspace_version does not match Cargo.toml")
-    if manifest.get("input_digest_sha256") != input_digest():
-        fail("relevant source inputs changed; regenerate package and manifest")
+    if manifest.get("binary_input_paths") != BINARY_INPUT_PATHS:
+        fail("manifest binary input paths do not match the verifier")
+    if manifest.get("verification_files_excluded_from_digest") != VERIFICATION_FILES:
+        fail("manifest verification-file separation does not match the verifier")
+    if manifest.get("binary_input_digest_sha256") != input_digest():
+        fail("binary inputs changed; regenerate package and manifest")
     if manifest.get("cargo_lock_sha256") != sha256_file(ROOT / "Cargo.lock"):
         fail("Cargo.lock changed; regenerate package and manifest")
     if manifest.get("tools") != TOOLS:
         fail("manifest tools do not match the pinned toolchain")
+    if locked_wasm_bindgen_version() != TOOLS["wasm_bindgen"]:
+        fail("Cargo.lock wasm-bindgen version does not match the manifest")
     if manifest.get("build_flags") != BUILD_FLAGS:
         fail("manifest build flags do not match the workflow")
 
@@ -156,7 +182,7 @@ def check(args: argparse.Namespace) -> None:
         fail("rebuilt package differs from the committed package (stale package)")
 
     print("wasm provenance check passed")
-    print(f"input_digest_sha256={manifest['input_digest_sha256']}")
+    print(f"binary_input_digest_sha256={manifest['binary_input_digest_sha256']}")
     for name in PACKAGE_FILES:
         print(f"{committed_entries[name]['sha256']}  {name}")
 
