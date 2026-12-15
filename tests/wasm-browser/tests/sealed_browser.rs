@@ -162,10 +162,18 @@ fn manipulated_truncated_and_unknown_artifacts_are_rejected() {
         "open_failed"
     );
 
-    // Truncated artifact: structural rejection.
+    // Truncating one byte leaves valid framing but breaks AEAD authentication:
+    // generic opening failure, per Sealed v1 error policy.
     let truncated = &artifact[..artifact.len() - 1];
     assert_eq!(
         error_code(recipient.open(CONTEXT, truncated).unwrap_err()),
+        "open_failed"
+    );
+
+    // Structural truncation (too short for the header): invalid artifact.
+    let header_truncated = &artifact[..100];
+    assert_eq!(
+        error_code(recipient.open(CONTEXT, header_truncated).unwrap_err()),
         "invalid_artifact"
     );
     assert_eq!(
