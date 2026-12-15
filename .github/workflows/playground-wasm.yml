@@ -13,6 +13,9 @@ on:
       - 'site/playground/**'
       - 'scripts/build-playground-wasm.sh'
       - 'scripts/wasm-provenance.py'
+      - 'scripts/wasm-http-smoke.py'
+      - 'tests/wasm-browser/**'
+      - 'vercel.json'
       - '.github/workflows/playground-wasm.yml'
   push:
     branches: [main]
@@ -26,6 +29,9 @@ on:
       - 'site/playground/**'
       - 'scripts/build-playground-wasm.sh'
       - 'scripts/wasm-provenance.py'
+      - 'scripts/wasm-http-smoke.py'
+      - 'tests/wasm-browser/**'
+      - 'vercel.json'
       - '.github/workflows/playground-wasm.yml'
 
 permissions:
@@ -77,6 +83,24 @@ jobs:
             --manifest site/playground/pkg/build-info.json
       - name: Test native bridge API and cryptographic round trips
         run: cargo test -p nexusq-wasm --locked
+      - name: Test Sealed v1 bindings in headless Chrome
+        run: wasm-pack test --headless --chrome tests/wasm-browser
+      - name: Test Sealed v1 bindings in headless Firefox when available
+        run: |
+          if command -v firefox >/dev/null 2>&1; then
+            wasm-pack test --headless --firefox tests/wasm-browser
+          else
+            echo "Firefox not available in this runner; skipping Firefox browser tests"
+          fi
+      - name: Smoke-test bundler target package
+        run: |
+          wasm-pack build crates/nexusq-wasm --target bundler --release --no-opt --out-dir "$RUNNER_TEMP/pkg-bundler" --out-name nexusq_wasm
+          test -f "$RUNNER_TEMP/pkg-bundler/nexusq_wasm.js"
+          test -f "$RUNNER_TEMP/pkg-bundler/nexusq_wasm_bg.wasm"
+          test -f "$RUNNER_TEMP/pkg-bundler/nexusq_wasm.d.ts"
+          grep -q 'sealed_seal' "$RUNNER_TEMP/pkg-bundler/nexusq_wasm.d.ts"
+      - name: Smoke-test WASM MIME type and declared CSP
+        run: python3 scripts/wasm-http-smoke.py
       - name: Upload browser package for preview and release
         uses: actions/upload-artifact@v7
         with:

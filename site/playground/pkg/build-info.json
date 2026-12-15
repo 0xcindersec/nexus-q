@@ -3,9 +3,9 @@
   "package": "nexusq-wasm",
   "workspace_version": "4.2.0",
   "producer": {
-    "source_commit": "3ff9e17ee71da6e188d818a955e3817a7bda8a9c",
-    "workflow_run_id": "49628181782",
-    "artifact_id": "16921596950"
+    "source_commit": "7646c9dd7876bc1396d87d8ae5fe6737525a21cc",
+    "workflow_run_id": "49636312017",
+    "artifact_id": "16925028185"
   },
   "binary_input_paths": [
     "Cargo.toml",
@@ -15,7 +15,7 @@
     "crates/nexusq-ml-kem",
     "crates/nexusq-wasm"
   ],
-  "binary_input_digest_sha256": "883ad0cfd6d08eb95ed346b77013f0176ff3b12eacf476f5a1634e0a91db8074",
+  "binary_input_digest_sha256": "c94a19f6237f2c5e06698afe75d6aa02dc2227c6d64ad9e683503398e3efc026",
   "verification_files_excluded_from_digest": [
     "scripts/wasm-provenance.py",
     ".github/workflows/playground-wasm.yml",
@@ -51,8 +51,8 @@
       "size": 21794
     },
     "nexusq_wasm_bg.wasm": {
-      "sha256": "3771029caa8836147907b0e985e2866b44ca6bf3c94378ba04561cc2a7c6cd98",
-      "size": 287089
+      "sha256": "9c3fa0cff78c34c9195e48f5b311ca544d57c10613d349ad9f1a0b1a1a718bf5",
+      "size": 298762
     },
     "nexusq_wasm_bg.wasm.d.ts": {
       "sha256": "e73570273940372ee04347a4fcc34dd0983741fcb6914e3bdf03cdb428c0b3d7",

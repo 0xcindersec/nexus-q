@@ -69,7 +69,8 @@ const INFO_LABEL: &[u8] = b"nexusq-sealed-v1";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum SealedError {
-    /// Context was empty or longer than 1024 UTF-8 bytes.
+    /// Context was empty, longer than 1024 UTF-8 bytes, or contained
+    /// NUL or U+FEFF.
     #[error("invalid sealed context")]
     InvalidContext,
     /// Plaintext exceeded 16 MiB.
@@ -113,7 +114,10 @@ impl SealedError {
 }
 
 fn validate_context(context: &str) -> Result<(), SealedError> {
-    if !(MIN_CONTEXT_LEN..=MAX_CONTEXT_LEN).contains(&context.len()) {
+    if !(MIN_CONTEXT_LEN..=MAX_CONTEXT_LEN).contains(&context.len())
+        || context.contains('\0')
+        || context.contains('\u{feff}')
+    {
         return Err(SealedError::InvalidContext);
     }
     Ok(())
@@ -270,7 +274,8 @@ fn parse(artifact: &[u8]) -> Result<Parsed<'_>, SealedError> {
         return Err(SealedError::InvalidArtifact);
     }
     let context = &artifact[HEADER_PREFIX_LEN..header_len];
-    if core::str::from_utf8(context).is_err() {
+    let context_str = core::str::from_utf8(context).map_err(|_| SealedError::InvalidArtifact)?;
+    if context_str.contains('\0') || context_str.contains('\u{feff}') {
         return Err(SealedError::InvalidArtifact);
     }
     let ciphertext = &artifact[header_len..];
