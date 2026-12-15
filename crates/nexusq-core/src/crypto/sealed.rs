@@ -274,8 +274,7 @@ fn parse(artifact: &[u8]) -> Result<Parsed<'_>, SealedError> {
         return Err(SealedError::InvalidArtifact);
     }
     let context = &artifact[HEADER_PREFIX_LEN..header_len];
-    let context_str =
-        core::str::from_utf8(context).map_err(|_| SealedError::InvalidArtifact)?;
+    let context_str = core::str::from_utf8(context).map_err(|_| SealedError::InvalidArtifact)?;
     if context_str.contains('\0') || context_str.contains('\u{feff}') {
         return Err(SealedError::InvalidArtifact);
     }
