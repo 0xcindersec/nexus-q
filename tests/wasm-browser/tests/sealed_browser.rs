@@ -116,8 +116,6 @@ fn invalid_contexts_and_limits_are_rejected() {
 #[wasm_bindgen_test]
 fn contexts_with_nul_and_bom_are_rejected() {
     // Issue #290 freezes Sealed v1 contexts as UTF-8 without NUL or BOM.
-    // These assertions intentionally encode the specification, not the
-    // current core behaviour.
     let recipient = WasmSealedRecipientKeyPair::generate().unwrap();
     let public_key = recipient.public_key().to_vec();
     let artifact = sealed_seal(&public_key, CONTEXT, b"x").unwrap().to_vec();
@@ -132,6 +130,21 @@ fn contexts_with_nul_and_bom_are_rejected() {
             "invalid_context"
         );
     }
+
+    // Hand-crafted artifacts carrying NUL/BOM in the header context are
+    // structurally invalid, even before context comparison/authentication.
+    let mut nul_artifact = artifact.clone();
+    nul_artifact[1141] = 0;
+    assert_eq!(
+        error_code(recipient.open(CONTEXT, &nul_artifact).unwrap_err()),
+        "invalid_artifact"
+    );
+    let mut bom_artifact = artifact;
+    bom_artifact[1141..1144].copy_from_slice("\u{feff}".as_bytes());
+    assert_eq!(
+        error_code(recipient.open(CONTEXT, &bom_artifact).unwrap_err()),
+        "invalid_artifact"
+    );
 }
 
 #[wasm_bindgen_test]
