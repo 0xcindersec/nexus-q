@@ -10,8 +10,8 @@ use zeroize::Zeroizing;
 
 pub use sealed::{
     KEM_CIPHERTEXT_LEN, MAGIC, MAX_ARTIFACT_LEN, MAX_CONTEXT_LEN, MAX_PLAINTEXT_LEN,
-    MIN_CONTEXT_LEN, NONCE_LEN, RECIPIENT_PUBLIC_KEY_LEN, SUITE_ID, SUITE_NAME, TAG_LEN, VERSION,
-    SealedError,
+    MIN_CONTEXT_LEN, NONCE_LEN, RECIPIENT_PUBLIC_KEY_LEN, SUITE_ID, SUITE_NAME, SealedError,
+    TAG_LEN, VERSION,
 };
 
 /// Sealed v1 recipient key pair. Private material stays in Rust/WASM and
@@ -98,9 +98,7 @@ mod tests {
             "invalid_context"
         );
         assert_eq!(
-            seal(&public_key[..1215], CONTEXT, b"x")
-                .unwrap_err()
-                .code(),
+            seal(&public_key[..1215], CONTEXT, b"x").unwrap_err().code(),
             "invalid_recipient_public_key"
         );
 
