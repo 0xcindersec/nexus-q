@@ -18,6 +18,14 @@ independently audited or production-ready cryptographic product.
   explicitly published, integrate from a verified artifact bundle, a reviewed
   package directory from this repository, or a source build with the pinned
   toolchain below. Do not hot-link the Playground files as a stable CDN API.
+- A separate, independent npm distribution is being prepared as
+  `@nexusq/wasm` with its own SemVer line starting at `0.1.0` (experimental;
+  it does not inherit the workspace version or any earlier SDK packaging).
+  `scripts/npm-wasm-package.py` stages it from the committed package above
+  with its own `package.json`/`exports`, README, full MIT and Apache-2.0
+  licenses, `build-info.json`, `artifact-manifest.json` and `SHA256SUMS`;
+  CI verifies the staging and runs `npm pack --dry-run` only. Nothing is
+  published to npm until that is explicitly authorized and performed.
 
 ## Build from source
 
