@@ -114,6 +114,27 @@ fn invalid_contexts_and_limits_are_rejected() {
 }
 
 #[wasm_bindgen_test]
+fn contexts_with_nul_and_bom_are_rejected() {
+    // Issue #290 freezes Sealed v1 contexts as UTF-8 without NUL or BOM.
+    // These assertions intentionally encode the specification, not the
+    // current core behaviour.
+    let recipient = WasmSealedRecipientKeyPair::generate().unwrap();
+    let public_key = recipient.public_key().to_vec();
+    let artifact = sealed_seal(&public_key, CONTEXT, b"x").unwrap().to_vec();
+
+    for context in ["nexusq\0context", "\u{feff}nexusq-context", "nexusq\u{feff}context"] {
+        assert_eq!(
+            error_code(sealed_seal(&public_key, context, b"x").unwrap_err()),
+            "invalid_context"
+        );
+        assert_eq!(
+            error_code(recipient.open(context, &artifact).unwrap_err()),
+            "invalid_context"
+        );
+    }
+}
+
+#[wasm_bindgen_test]
 fn manipulated_truncated_and_unknown_artifacts_are_rejected() {
     let recipient = WasmSealedRecipientKeyPair::generate().unwrap();
     let public_key = recipient.public_key().to_vec();

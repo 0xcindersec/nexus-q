@@ -7,8 +7,9 @@ byte-for-byte with the ``application/wasm`` MIME type required for
 ``WebAssembly.instantiateStreaming`` and that the declared CSP allows
 WebAssembly compilation via ``'wasm-unsafe-eval'``.
 
-This checks the repository's serving configuration and MIME handling in CI.
-It does not simulate production HTTPS, which remains a deployment property
+This checks a local HTTP server in CI plus the configuration declared in
+``vercel.json``. It does not verify the real Vercel deployment behaviour,
+nor simulate production HTTPS, which remains a deployment property
 (Web Crypto also requires a secure context in the browser).
 """
 

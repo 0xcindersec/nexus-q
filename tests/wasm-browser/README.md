@@ -11,9 +11,14 @@ versions matching the shipped package (`0.2.129` / `0.3.79`).
 
 Coverage: key generation and public-key export, seal/open between
 independent instances, binary and Unicode-context round trips, invalid
-contexts and size limits, and rejection of tampered, truncated,
+contexts (including NUL and BOM, rejected by the frozen #290 context
+rules) and size limits, and rejection of tampered, truncated,
 unknown-suite, unknown-version, and bad-magic artifacts with stable error
 codes and generic opening failures.
+
+The MIME/CSP smoke test (`scripts/wasm-http-smoke.py`) serves the package
+from a local HTTP server in CI and checks the CSP declared in
+`vercel.json`. It does not verify the real Vercel deployment behaviour.
 
 Sealed v1 does not authenticate the sender. The recipient private key,
 X-Wing shared secret, and derived AEAD key never cross into JavaScript.
