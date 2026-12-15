@@ -12,9 +12,11 @@ independently audited or production-ready cryptographic product.
   writing); the generated `package.json` is compared byte-for-byte in CI.
 - The committed package is the `--target web` build. CI also smoke-tests a
   `--target bundler` build, but only the web package is committed.
-- There is no npm installation command yet. Until a release asset or npm
-  package is explicitly published, integrate by copying a reviewed package
-  directory from this repository or by building from source with the pinned
+- There is no npm installation command yet. The Playground WASM workflow
+  produces a downloadable GitHub Actions artifact bundle (see below), but
+  that is not a GitHub Release asset or an npm publication. Until one is
+  explicitly published, integrate from a verified artifact bundle, a reviewed
+  package directory from this repository, or a source build with the pinned
   toolchain below. Do not hot-link the Playground files as a stable CDN API.
 
 ## Build from source
@@ -165,3 +167,65 @@ requires byte-identical outputs, and fails if the rebuilt package, the
 committed package, the manifest, the input digest, or the package version do
 not match. Regenerate the package and manifest together whenever a relevant
 input changes; do not edit the committed package by hand.
+
+## Downloadable artifact bundle and verification
+
+The Playground WASM workflow assembles the rebuilt, freshness-checked web
+package into a deterministic archive and uploads it as a GitHub Actions
+artifact named `nexusq-wasm-4.2.0-<full-source-commit>`. The bundle contains:
+
+- `nexusq-wasm-4.2.0-<first-12-commit-characters>.tar.gz`;
+- `artifact-manifest.json`, recording the version, exact source commit and
+  ref, workflow run, archive identity, every bundled file's SHA-256 and size,
+  the `build-info.json` producer, binary-input and `Cargo.lock` digests, and
+  the pinned tools and build flags; and
+- `SHA256SUMS`, covering the archive and the manifest beside it.
+
+Inside the archive are the five generated package files, `build-info.json`,
+the same `artifact-manifest.json`, and an internal `SHA256SUMS` covering every
+bundled file except itself. Version `4.2.0` alone does not identify a bundle:
+artifacts from different commits can carry the same version. Identify and
+verify the exact commit, archive hash, manifest, and attestation, and never
+present a bundle from one commit as the artifact of another.
+
+To obtain the final bundle for integrated code, open the Playground WASM
+workflow run for the desired `main` commit (or dispatch that workflow on
+`main`) and download its `nexusq-wasm-4.2.0-<full-source-commit>` artifact.
+Pull-request runs produce validation bundles for their checked-out merge
+commit; they are not `main` artifacts. Actions artifacts expire after the
+workflow's 90-day retention period. This process creates no tag, GitHub
+Release, npm package, or crates.io publication.
+
+After downloading and unzipping the Actions artifact, verify the external
+checksums and GitHub build-provenance attestations before extracting:
+
+```sh
+sha256sum --check --strict SHA256SUMS
+for file in nexusq-wasm-4.2.0-*.tar.gz artifact-manifest.json SHA256SUMS; do
+  gh attestation verify "$file" \
+    --repo lecodev-26/nexus-q \
+    --signer-workflow lecodev-26/nexus-q/.github/workflows/playground-wasm.yml \
+    --source-ref refs/heads/main
+done
+```
+
+Use `--source-ref refs/heads/main` only for a bundle produced from `main`;
+for a manually dispatched branch, use that exact branch ref. Then extract the
+archive and verify its internal checksums:
+
+```sh
+tar --extract --gzip --file nexusq-wasm-4.2.0-<first-12-commit-characters>.tar.gz
+cd nexusq-wasm-4.2.0-<first-12-commit-characters>
+sha256sum --check --strict SHA256SUMS
+```
+
+CI assembles the bundle only after the reproducible A/B build, committed
+package freshness/provenance check, native tests, browser tests, bundler
+smoke test, and MIME/CSP smoke test pass. It then verifies the manifest,
+external and internal checksum coverage, archive members, package hashes
+against `build-info.json`, and provenance fields; rejects a deliberately
+tampered copy; creates GitHub attestations for the archive, manifest, and
+external `SHA256SUMS`; and verifies those attestations with the signer
+workflow and source ref. Fork pull requests still run the integrity checks,
+but attestation creation and verification are skipped because the fork token
+cannot attest for this repository.
