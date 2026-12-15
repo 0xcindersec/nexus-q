@@ -185,6 +185,84 @@ export class WasmMlKem768KeyPair {
 if (Symbol.dispose) WasmMlKem768KeyPair.prototype[Symbol.dispose] = WasmMlKem768KeyPair.prototype.free;
 
 /**
+ * Sealed v1 recipient key pair. The private key, X-Wing shared secret,
+ * and derived AEAD key remain in Rust/WASM and are never exported to JS.
+ */
+export class WasmSealedRecipientKeyPair {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmSealedRecipientKeyPair.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmSealedRecipientKeyPairFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmSealedRecipientKeyPairFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmsealedrecipientkeypair_free(ptr, 0);
+    }
+    /**
+     * Generate a fresh X-Wing recipient key pair using the platform CSPRNG.
+     * @returns {WasmSealedRecipientKeyPair}
+     */
+    static generate() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsealedrecipientkeypair_generate(retptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return WasmSealedRecipientKeyPair.__wrap(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Open a Sealed v1 artifact. `context` must match byte-for-byte.
+     * This does not authenticate the sender.
+     * @param {string} context
+     * @param {Uint8Array} artifact
+     * @returns {Uint8Array}
+     */
+    open(context, artifact) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(context, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            const ptr1 = passArray8ToWasm0(artifact, wasm.__wbindgen_export2);
+            const len1 = WASM_VECTOR_LEN;
+            wasm.wasmsealedrecipientkeypair_open(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return the 1216-byte recipient public key
+     * (ML-KEM-768 || X25519). The private key is never exported.
+     * @returns {Uint8Array}
+     */
+    public_key() {
+        const ret = wasm.wasmsealedrecipientkeypair_public_key(this.__wbg_ptr);
+        return takeObject(ret);
+    }
+}
+if (Symbol.dispose) WasmSealedRecipientKeyPair.prototype[Symbol.dispose] = WasmSealedRecipientKeyPair.prototype.free;
+
+/**
  * Verify an ML-DSA-65 detached signature.
  * @param {Uint8Array} public_key
  * @param {Uint8Array} message
@@ -223,6 +301,48 @@ export function ml_kem_768_encapsulate(public_key) {
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
     }
+}
+
+/**
+ * Seal plaintext to a 1216-byte X-Wing recipient public key.
+ *
+ * `context` is mandatory public UTF-8 of 1..=1024 bytes and plaintext is
+ * at most 16 MiB. Suite `0x0001` is X-Wing + HKDF-SHA256 + AES-256-GCM.
+ * This provides no sender authentication.
+ * @param {Uint8Array} recipient_public_key
+ * @param {string} context
+ * @param {Uint8Array} plaintext
+ * @returns {Uint8Array}
+ */
+export function sealed_seal(recipient_public_key, context, plaintext) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArray8ToWasm0(recipient_public_key, wasm.__wbindgen_export2);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(context, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(plaintext, wasm.__wbindgen_export2);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.sealed_seal(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        if (r2) {
+            throw takeObject(r1);
+        }
+        return takeObject(r0);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
+ * Registered Sealed v1 suite identifier (`0x0001`).
+ * @returns {number}
+ */
+export function sealed_suite_id() {
+    const ret = wasm.sealed_suite_id();
+    return ret;
 }
 function __wbg_get_imports() {
     const import0 = {
@@ -264,6 +384,9 @@ const WasmMlKem768EncapsulationFinalization = (typeof FinalizationRegistry === '
 const WasmMlKem768KeyPairFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmlkem768keypair_free(ptr, 1));
+const WasmSealedRecipientKeyPairFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmsealedrecipientkeypair_free(ptr, 1));
 
 function addHeapObject(obj) {
     if (heap_next === heap.length) heap.push(heap.length + 1);
@@ -327,6 +450,43 @@ function passArray8ToWasm0(arg, malloc) {
     return ptr;
 }
 
+function passStringToWasm0(arg, malloc, realloc) {
+    if (realloc === undefined) {
+        const buf = cachedTextEncoder.encode(arg);
+        const ptr = malloc(buf.length, 1) >>> 0;
+        getUint8ArrayMemory0().subarray(ptr, ptr + buf.length).set(buf);
+        WASM_VECTOR_LEN = buf.length;
+        return ptr;
+    }
+
+    let len = arg.length;
+    let ptr = malloc(len, 1) >>> 0;
+
+    const mem = getUint8ArrayMemory0();
+
+    let offset = 0;
+
+    for (; offset < len; offset++) {
+        const code = arg.charCodeAt(offset);
+        if (code > 0x7F) break;
+        mem[ptr + offset] = code;
+    }
+    if (offset !== len) {
+        if (offset !== 0) {
+            arg = arg.slice(offset);
+        }
+        ptr = realloc(ptr, len, len = offset + arg.length * 3, 1) >>> 0;
+        const view = getUint8ArrayMemory0().subarray(ptr + offset, ptr + len);
+        const ret = cachedTextEncoder.encodeInto(arg, view);
+
+        offset += ret.written;
+        ptr = realloc(ptr, len, offset, 1) >>> 0;
+    }
+
+    WASM_VECTOR_LEN = offset;
+    return ptr;
+}
+
 function takeObject(idx) {
     const ret = getObject(idx);
     dropObject(idx);
@@ -345,6 +505,19 @@ function decodeText(ptr, len) {
         numBytesDecoded = len;
     }
     return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+}
+
+const cachedTextEncoder = new TextEncoder();
+
+if (!('encodeInto' in cachedTextEncoder)) {
+    cachedTextEncoder.encodeInto = function (arg, view) {
+        const buf = cachedTextEncoder.encode(arg);
+        view.set(buf);
+        return {
+            read: arg.length,
+            written: buf.length
+        };
+    };
 }
 
 let WASM_VECTOR_LEN = 0;

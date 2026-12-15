@@ -4,6 +4,8 @@
 //! the dependency graph small and run the same cryptographic round-trip tests
 //! directly against the core API.
 
+pub mod sealed;
+
 #[cfg(target_arch = "wasm32")]
 mod browser;
 

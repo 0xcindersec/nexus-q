@@ -1,7 +1,7 @@
 # NEXUS-Q Playground — WebAssembly proof of concept
 
 The `nexusq-wasm` crate is an isolated browser bridge over the existing
-`nexusq-core` ML-DSA-65 and ML-KEM-768 APIs. It does not change the server,
+`nexusq-core` ML-DSA-65, ML-KEM-768, and Sealed v1 APIs. It does not change the server,
 CLI, Vault, or existing website.
 
 ## Security boundaries
@@ -13,6 +13,15 @@ CLI, Vault, or existing website.
   the bridge intentionally has no private-key export method.
 - The ML-KEM shared secret is exposed only for an educational local
   interoperability demonstration. Applications must not log or persist it.
+- Sealed v1 bindings (`WasmSealedRecipientKeyPair`, `sealed_seal`,
+  `sealed_suite_id`) are a thin layer over `nexusq-core` suite `0x0001`
+  (X-Wing + HKDF-SHA256 + AES-256-GCM, issue #290). The recipient private
+  key, X-Wing shared secret, and derived AEAD key never cross into
+  JavaScript; only the 1216-byte public key, sealed artifact, and opened
+  plaintext do. Context is mandatory public UTF-8 of 1..=1024 bytes,
+  plaintext is at most 16 MiB, unknown suites fail closed with no
+  fallback, and errors are stable codes with generic opening failures.
+  Sealed v1 does not authenticate the sender.
 - WebAssembly does not by itself guarantee secure memory erasure, protect
   against malicious browser extensions, or make this code independently
   audited. Do not use this proof of concept to protect production secrets.

@@ -62,6 +62,30 @@ export class WasmMlKem768KeyPair {
 }
 
 /**
+ * Sealed v1 recipient key pair. The private key, X-Wing shared secret,
+ * and derived AEAD key remain in Rust/WASM and are never exported to JS.
+ */
+export class WasmSealedRecipientKeyPair {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Generate a fresh X-Wing recipient key pair using the platform CSPRNG.
+     */
+    static generate(): WasmSealedRecipientKeyPair;
+    /**
+     * Open a Sealed v1 artifact. `context` must match byte-for-byte.
+     * This does not authenticate the sender.
+     */
+    open(context: string, artifact: Uint8Array): Uint8Array;
+    /**
+     * Return the 1216-byte recipient public key
+     * (ML-KEM-768 || X25519). The private key is never exported.
+     */
+    public_key(): Uint8Array;
+}
+
+/**
  * Verify an ML-DSA-65 detached signature.
  */
 export function ml_dsa_65_verify(public_key: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean;
@@ -71,6 +95,20 @@ export function ml_dsa_65_verify(public_key: Uint8Array, message: Uint8Array, si
  */
 export function ml_kem_768_encapsulate(public_key: Uint8Array): WasmMlKem768Encapsulation;
 
+/**
+ * Seal plaintext to a 1216-byte X-Wing recipient public key.
+ *
+ * `context` is mandatory public UTF-8 of 1..=1024 bytes and plaintext is
+ * at most 16 MiB. Suite `0x0001` is X-Wing + HKDF-SHA256 + AES-256-GCM.
+ * This provides no sender authentication.
+ */
+export function sealed_seal(recipient_public_key: Uint8Array, context: string, plaintext: Uint8Array): Uint8Array;
+
+/**
+ * Registered Sealed v1 suite identifier (`0x0001`).
+ */
+export function sealed_suite_id(): number;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -78,8 +116,11 @@ export interface InitOutput {
     readonly __wbg_wasmmldsa65keypair_free: (a: number, b: number) => void;
     readonly __wbg_wasmmlkem768encapsulation_free: (a: number, b: number) => void;
     readonly __wbg_wasmmlkem768keypair_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsealedrecipientkeypair_free: (a: number, b: number) => void;
     readonly ml_dsa_65_verify: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly ml_kem_768_encapsulate: (a: number, b: number, c: number) => void;
+    readonly sealed_seal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly sealed_suite_id: () => number;
     readonly wasmmldsa65keypair_generate: (a: number) => void;
     readonly wasmmldsa65keypair_public_key: (a: number) => number;
     readonly wasmmldsa65keypair_sign: (a: number, b: number, c: number, d: number) => void;
@@ -88,9 +129,13 @@ export interface InitOutput {
     readonly wasmmlkem768keypair_decapsulate: (a: number, b: number, c: number, d: number) => void;
     readonly wasmmlkem768keypair_generate: (a: number) => void;
     readonly wasmmlkem768keypair_public_key: (a: number) => number;
+    readonly wasmsealedrecipientkeypair_generate: (a: number) => void;
+    readonly wasmsealedrecipientkeypair_open: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmsealedrecipientkeypair_public_key: (a: number) => number;
     readonly __wbindgen_export: (a: number) => void;
     readonly __wbindgen_export2: (a: number, b: number) => number;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+    readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;

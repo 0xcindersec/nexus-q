@@ -6,6 +6,8 @@ use nexusq_core::crypto::{
 use wasm_bindgen::prelude::*;
 use zeroize::Zeroizing;
 
+use crate::sealed::{self, SealedError, SealedRecipientKeyPair};
+
 fn js_error(error: impl core::fmt::Display) -> JsValue {
     JsValue::from_str(&error.to_string())
 }
@@ -111,4 +113,60 @@ pub fn ml_kem_768_encapsulate(public_key: &[u8]) -> Result<WasmMlKem768Encapsula
         ciphertext,
         shared_secret: Zeroizing::new(shared_secret.to_vec()),
     })
+}
+
+fn sealed_error(error: SealedError) -> JsValue {
+    // Stable machine-readable codes only; no secret material and no
+    // distinction between generic opening-failure causes.
+    JsValue::from_str(error.code())
+}
+
+/// Sealed v1 recipient key pair. The private key, X-Wing shared secret,
+/// and derived AEAD key remain in Rust/WASM and are never exported to JS.
+#[wasm_bindgen]
+pub struct WasmSealedRecipientKeyPair {
+    inner: SealedRecipientKeyPair,
+}
+
+#[wasm_bindgen]
+impl WasmSealedRecipientKeyPair {
+    /// Generate a fresh X-Wing recipient key pair using the platform CSPRNG.
+    pub fn generate() -> Result<WasmSealedRecipientKeyPair, JsValue> {
+        let inner = SealedRecipientKeyPair::generate().map_err(sealed_error)?;
+        Ok(Self { inner })
+    }
+
+    /// Return the 1216-byte recipient public key
+    /// (ML-KEM-768 || X25519). The private key is never exported.
+    pub fn public_key(&self) -> Uint8Array {
+        Uint8Array::from(self.inner.public_key().as_slice())
+    }
+
+    /// Open a Sealed v1 artifact. `context` must match byte-for-byte.
+    /// This does not authenticate the sender.
+    pub fn open(&self, context: &str, artifact: &[u8]) -> Result<Uint8Array, JsValue> {
+        let plaintext = self.inner.open(context, artifact).map_err(sealed_error)?;
+        Ok(Uint8Array::from(plaintext.as_slice()))
+    }
+}
+
+/// Seal plaintext to a 1216-byte X-Wing recipient public key.
+///
+/// `context` is mandatory public UTF-8 of 1..=1024 bytes and plaintext is
+/// at most 16 MiB. Suite `0x0001` is X-Wing + HKDF-SHA256 + AES-256-GCM.
+/// This provides no sender authentication.
+#[wasm_bindgen]
+pub fn sealed_seal(
+    recipient_public_key: &[u8],
+    context: &str,
+    plaintext: &[u8],
+) -> Result<Uint8Array, JsValue> {
+    let artifact = sealed::seal(recipient_public_key, context, plaintext).map_err(sealed_error)?;
+    Ok(Uint8Array::from(artifact.as_slice()))
+}
+
+/// Registered Sealed v1 suite identifier (`0x0001`).
+#[wasm_bindgen]
+pub fn sealed_suite_id() -> u16 {
+    sealed::SUITE_ID
 }
