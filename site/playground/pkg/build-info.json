@@ -3,9 +3,9 @@
   "package": "nexusq-wasm",
   "workspace_version": "4.2.0",
   "producer": {
-    "source_commit": "d49b0f3e6ebe319c74e7a16b26494a2c7b5ea59b",
-    "workflow_run_id": "49555967236",
-    "artifact_id": "pending-regeneration"
+    "source_commit": "46d1f9fcaffc7d8ea51b2c1e1891243b7826b9b8",
+    "workflow_run_id": "49557677581",
+    "artifact_id": "16886934336"
   },
   "binary_input_paths": [
     "Cargo.toml",
