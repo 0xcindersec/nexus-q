@@ -379,6 +379,7 @@ with distinct `info` strings:
 - `"nexusq-audit-log-v2"` — audit chain key
 - `"nexusq-signing-v1"` — signing key
 - `"nexusq-kem-v1"` — KEM key
+- `"nexusq-sealed-v1"` — Sealed v1 AEAD key (HKDF `info` prefix; see §5.6)
 
 Every use of HKDF in NEXUS-Q MUST have a unique, documented `info` string.
 
@@ -393,6 +394,35 @@ Examples:
 - Signatures include the message type: `"nexusq-sig-doc-v1" || document`
 - KEM AAD includes the recipient's KeyId
 - Audit entries include the event type as the first field
+
+### 5.6 Sealed v1 (`NQSL`, suite `0x0001`)
+
+Sealed v1 is anonymous public-key encryption in `nexusq-core`
+(`crypto::sealed`), frozen by issue #290. Suite `0x0001`
+(`NEXUSQ_SUITE_SEALED_XWING_HKDF_SHA256_AES256GCM_V1`) is exactly:
+
+- X-Wing ML-KEM-768 || X25519; recipient public key 1216 bytes,
+  KEM ciphertext 1120 bytes, fresh encapsulation per message.
+- HKDF-SHA256 with
+  `salt = SHA-256("nexusq-sealed-v1-salt" || kem_ciphertext || recipient_public_key)`
+  and `info = "nexusq-sealed-v1" || suite_id_u16be || context_len_u16be || context`.
+- AES-256-GCM, fresh random 96-bit nonce, 128-bit tag.
+- Mandatory public UTF-8 context of 1–1024 bytes; plaintext at most
+  16 MiB; complete header `artifact[0..1141+N]` as AAD, where `N` is
+  the context byte length. Layout: `NQSL` || version `1` ||
+  suite `0x0001` || KEM ciphertext (1120) || nonce (12) ||
+  context length `u16be` || context || ciphertext || tag (16).
+
+Unknown suites fail closed before decapsulation. There is no fallback,
+negotiation, downgrade, or automatic legacy interpretation; any future
+legacy support must be explicit read-only opt-in under #290 policy.
+
+Sealed v1 provides confidentiality/integrity to an authentically obtained
+recipient public key. It provides **no sender authentication**: anyone
+with the recipient public key can seal a message. It also provides no
+replay protection, metadata hiding, or protection after recipient-key
+compromise. Context and lengths are public; secrets must not be placed
+in the context.
 
 ---
 

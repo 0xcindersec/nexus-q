@@ -12,6 +12,7 @@ pub mod kem;
 pub mod kem_1024;
 pub mod pq_sign;
 pub mod random;
+pub mod sealed;
 pub mod sign;
 
 pub use aead::{AeadError, Algorithm, decrypt, encrypt, random_nonce};
@@ -19,6 +20,7 @@ pub use hash::{sha3_256, sha3_512, sha256, sha512};
 pub use kdf::{KdfError, argon2id, hkdf_sha256};
 pub use kem::KemError;
 pub use random::{OsRandomSource, RandomError, RandomSource};
+pub use sealed::SealedError;
 pub use sign::{KeyPair, SignError, Signature, SigningKey, VerifyingKey};
 
 /// Error type for every cryptographic primitive.
@@ -48,6 +50,10 @@ pub enum CryptoError {
     /// Signature creation or verification failed.
     #[error("signature error: {0}")]
     Sign(#[from] SignError),
+
+    /// Sealed v1 encryption or opening failed.
+    #[error("sealed error: {0}")]
+    Sealed(#[from] SealedError),
 }
 
 #[cfg(test)]
@@ -82,6 +88,12 @@ mod tests {
     fn from_sign_error() {
         let err: CryptoError = SignError::InvalidSignature.into();
         assert!(matches!(err, CryptoError::Sign(_)));
+    }
+
+    #[test]
+    fn from_sealed_error() {
+        let err: CryptoError = SealedError::OpenFailed.into();
+        assert!(matches!(err, CryptoError::Sealed(_)));
     }
 
     #[test]
