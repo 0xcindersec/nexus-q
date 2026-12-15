@@ -2,25 +2,29 @@
 
 `nexusq-wasm` is an experimental browser bridge over the existing
 `nexusq-core` ML-DSA-65, pure ML-KEM-768, and Sealed v1 APIs. The committed
-web package lives in `site/playground/pkg/` and powers the Playground. It is
-not published to npm or crates.io yet, and it must not be presented as an
-independently audited or production-ready cryptographic product.
+web package lives in `site/playground/pkg/` and powers the Playground. The
+independent npm distribution [`@nexusq/wasm@0.1.0`](https://www.npmjs.com/package/@nexusq/wasm)
+is published publicly on npm; the workspace `nexusq-wasm` crate itself is
+not published to crates.io. Neither must be presented as an independently
+audited or production-ready cryptographic product.
 
 ## Status and distribution
 
-- Package version follows the workspace version (`4.2.0` at the time of
-  writing); the generated `package.json` is compared byte-for-byte in CI.
-- The committed package is the `--target web` build. CI also smoke-tests a
-  `--target bundler` build, but only the web package is committed.
-- There is no npm installation command yet. The Playground WASM workflow
-  produces a downloadable GitHub Actions artifact bundle (see below), but
-  that is not a GitHub Release asset or an npm publication. Until one is
-  explicitly published, integrate from a verified artifact bundle, a reviewed
-  package directory from this repository, or a source build with the pinned
-  toolchain below. Do not hot-link the Playground files as a stable CDN API.
-- A separate, independent npm distribution is being prepared as
-  `@nexusq/wasm` with its own SemVer line starting at `0.1.0` (experimental;
-  it does not inherit the workspace version or any earlier SDK packaging).
+There are two distinct artifacts; do not mix their version lines:
+
+- **Workspace / Playground artifact:** the `nexusq-wasm` crate and the
+  committed `site/playground/pkg/` web package follow the workspace version
+  (`4.2.0` at the time of writing); the generated `package.json` is compared
+  byte-for-byte in CI. This artifact is not published to crates.io.
+- **npm distribution:** [`@nexusq/wasm@0.1.0`](https://www.npmjs.com/package/@nexusq/wasm)
+  is a separate, independent npm package with its own SemVer line. It does
+  not inherit the workspace `4.2.0` version or any earlier SDK packaging.
+  Install it with:
+
+  ```bash
+  npm install @nexusq/wasm
+  ```
+
   `scripts/npm-wasm-package.py` stages it from the committed package above
   with its own `package.json`/`exports`, README, full MIT and Apache-2.0
   licenses, `build-info.json`, `artifact-manifest.json` and `SHA256SUMS`.
@@ -28,9 +32,18 @@ independently audited or production-ready cryptographic product.
   the npm staging package (on pull-request runs, GitHub's temporary merge
   ref), whereas `binary_source_commit` — from `producer.source_commit` in
   `build-info.json` — is the commit that produced the WASM binaries; CI
-  verifies both against their respective sources. CI also verifies the
-  staging and runs `npm pack --dry-run` only. Nothing is
-  published to npm until that is explicitly authorized and performed.
+  verifies both against their respective sources, verifies the staging and
+  runs `npm pack --dry-run`.
+
+- The committed package is the `--target web` build. CI also smoke-tests a
+  `--target bundler` build, but only the web package is committed. The npm
+  package targets browsers and web bundlers; Node.js is not declared as a
+  compatible runtime.
+- The Playground WASM workflow also produces a downloadable GitHub Actions
+  artifact bundle (see below); that bundle is not a GitHub Release asset and
+  is identified by commit, not by version alone. Do not hot-link the
+  Playground files as a stable CDN API; use the npm package or a verified
+  artifact bundle.
 
 ## Build from source
 
@@ -71,7 +84,7 @@ import init, {
   WasmSealedRecipientKeyPair,
   sealed_seal,
   sealed_suite_id,
-} from "./pkg/nexusq_wasm.js";
+} from "@nexusq/wasm"; // Playground source uses "./pkg/nexusq_wasm.js" instead
 
 await init();
 
@@ -206,8 +219,9 @@ workflow run for the desired `main` commit (or dispatch that workflow on
 `main`) and download its `nexusq-wasm-4.2.0-<full-source-commit>` artifact.
 Pull-request runs produce validation bundles for their checked-out merge
 commit; they are not `main` artifacts. Actions artifacts expire after the
-workflow's 90-day retention period. This process creates no tag, GitHub
-Release, npm package, or crates.io publication.
+workflow's 90-day retention period. This bundle process itself creates no tag, GitHub
+Release, npm package, or crates.io publication; the npm distribution above
+is published separately as `@nexusq/wasm`.
 
 After downloading and unzipping the Actions artifact, verify the external
 checksums and GitHub build-provenance attestations before extracting:
