@@ -1,6 +1,7 @@
 name: NEXUS-Q Playground WASM
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
@@ -13,6 +14,7 @@ on:
       - 'site/playground/**'
       - 'scripts/build-playground-wasm.sh'
       - 'scripts/wasm-provenance.py'
+      - 'scripts/wasm-release-artifacts.py'
       - 'scripts/wasm-http-smoke.py'
       - 'tests/wasm-browser/**'
       - 'vercel.json'
@@ -29,6 +31,7 @@ on:
       - 'site/playground/**'
       - 'scripts/build-playground-wasm.sh'
       - 'scripts/wasm-provenance.py'
+      - 'scripts/wasm-release-artifacts.py'
       - 'scripts/wasm-http-smoke.py'
       - 'tests/wasm-browser/**'
       - 'vercel.json'
@@ -127,3 +130,91 @@ jobs:
           path: site/playground/pkg/
           if-no-files-found: error
           retention-days: 14
+
+  artifacts:
+    name: Assemble, attest and verify WASM artifact bundle
+    needs: wasm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: nexusq-playground-wasm-rebuilt
+          path: ${{ runner.temp }}/pkg-rebuilt
+      - name: Assemble deterministic WASM artifact bundle
+        run: |
+          python3 scripts/wasm-release-artifacts.py assemble \
+            --pkg "$RUNNER_TEMP/pkg-rebuilt" \
+            --build-info site/playground/pkg/build-info.json \
+            --out "$RUNNER_TEMP/wasm-dist" \
+            --expected-version 4.2.0 \
+            --repository "$GITHUB_REPOSITORY" \
+            --source-commit "$GITHUB_SHA" \
+            --source-ref "$GITHUB_REF" \
+            --workflow "$GITHUB_WORKFLOW" \
+            --workflow-run-id "$GITHUB_RUN_ID" \
+            --workflow-run-attempt "$GITHUB_RUN_ATTEMPT"
+      - name: Verify bundle integrity and provenance metadata
+        run: |
+          python3 scripts/wasm-release-artifacts.py verify \
+            --dist "$RUNNER_TEMP/wasm-dist" \
+            --expected-commit "$GITHUB_SHA" \
+            --expected-version 4.2.0
+          (cd "$RUNNER_TEMP/wasm-dist" && sha256sum --check --strict SHA256SUMS)
+          cp -a "$RUNNER_TEMP/wasm-dist" "$RUNNER_TEMP/wasm-dist-tampered"
+          printf 'tamper' >> "$RUNNER_TEMP/wasm-dist-tampered/artifact-manifest.json"
+          if python3 scripts/wasm-release-artifacts.py verify \
+              --dist "$RUNNER_TEMP/wasm-dist-tampered" \
+              --expected-commit "$GITHUB_SHA" \
+              --expected-version 4.2.0; then
+            echo "Tampered bundle unexpectedly passed verification" >&2
+            exit 1
+          fi
+      - name: Attest WASM artifact bundle
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/wasm-dist/*.tar.gz
+            ${{ runner.temp }}/wasm-dist/artifact-manifest.json
+            ${{ runner.temp }}/wasm-dist/SHA256SUMS
+      - name: Verify GitHub artifact attestations
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in "$RUNNER_TEMP"/wasm-dist/*; do
+            gh attestation verify "$file" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/playground-wasm.yml" \
+              --source-ref "$GITHUB_REF"
+          done
+      - name: Note skipped attestation for fork pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: echo "Attestation skipped for fork pull request; integrity checks still ran." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload final WASM artifact bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexusq-wasm-4.2.0-${{ github.sha }}
+          path: ${{ runner.temp }}/wasm-dist/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Summarize WASM artifact bundle
+        run: |
+          {
+            echo "## NEXUS-Q WASM artifact bundle"
+            echo "- Version: 4.2.0"
+            echo "- Source commit: \`$GITHUB_SHA\`"
+            echo "- Source ref: \`$GITHUB_REF\`"
+            echo "- Actions artifact: \`nexusq-wasm-4.2.0-$GITHUB_SHA\`"
+            echo "- This is not a GitHub Release, tag, npm package, or crates.io publication."
+            echo
+            echo '```text'
+            cat "$RUNNER_TEMP/wasm-dist/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
