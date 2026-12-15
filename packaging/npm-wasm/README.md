@@ -71,8 +71,13 @@ JavaScript and is educational only; prefer Sealed v1 for encrypting data.
 ## Provenance
 
 Every tarball carries `build-info.json`, `artifact-manifest.json` and
-`SHA256SUMS` identifying the exact source commit, producer workflow run,
-binary-input digest, tool versions and per-file SHA-256 hashes. The
+`SHA256SUMS`. Two different commits are recorded and must not be confused:
+`packaging_commit` in `artifact-manifest.json` is the workflow commit that
+assembled the npm package (on pull-request runs this is GitHub's temporary
+merge ref), while `binary_source_commit` in the same manifest — copied from
+`producer.source_commit` in `build-info.json` — is the commit that actually
+produced the WASM binaries. The manifest also records the producer workflow
+run, binary-input digest, tool versions and per-file SHA-256 hashes. The
 corresponding GitHub Actions artifact bundle is attested with GitHub
 build-provenance attestations; verify a downloaded bundle file with:
 

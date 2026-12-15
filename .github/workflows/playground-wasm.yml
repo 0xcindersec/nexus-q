@@ -239,18 +239,18 @@ jobs:
         run: |
           python3 scripts/npm-wasm-package.py assemble \
             --out "$RUNNER_TEMP/npm-wasm" \
-            --source-commit "$GITHUB_SHA"
+            --packaging-commit "$GITHUB_SHA"
       - name: Verify staging integrity and provenance
         run: |
           python3 scripts/npm-wasm-package.py verify \
             --out "$RUNNER_TEMP/npm-wasm" \
-            --source-commit "$GITHUB_SHA"
+            --packaging-commit "$GITHUB_SHA"
           (cd "$RUNNER_TEMP/npm-wasm" && sha256sum --check --strict SHA256SUMS)
           cp -a "$RUNNER_TEMP/npm-wasm" "$RUNNER_TEMP/npm-wasm-tampered"
           printf 'tamper' >> "$RUNNER_TEMP/npm-wasm-tampered/README.md"
           if python3 scripts/npm-wasm-package.py verify \
               --out "$RUNNER_TEMP/npm-wasm-tampered" \
-              --source-commit "$GITHUB_SHA"; then
+              --packaging-commit "$GITHUB_SHA"; then
             echo "Tampered npm staging unexpectedly passed verification" >&2
             exit 1
           fi
@@ -278,7 +278,8 @@ jobs:
           {
             echo "## @nexusq/wasm npm package (dry-run only)"
             echo "- Version: 0.1.0 (independent SemVer line)"
-            echo "- Source commit: \`$GITHUB_SHA\`"
+            echo "- Packaging commit: \`$GITHUB_SHA\` (workflow commit; on pull_request events this is GitHub's temporary merge ref, not the binary producer)"
+            echo "- Binary source commit: see \`binary_source_commit\` in artifact-manifest.json / \`producer.source_commit\` in build-info.json"
             echo "- Nothing was published to npm."
             echo
             echo '```text'

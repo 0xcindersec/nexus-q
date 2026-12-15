@@ -73,7 +73,7 @@ def package_json() -> dict:
     }
 
 
-def assemble(out: Path, source_commit: str) -> None:
+def assemble(out: Path, packaging_commit: str) -> None:
     build_info = json.loads((PKG / "build-info.json").read_text())
     # Refuse to stage binaries that do not match their recorded provenance.
     for name in BINARY_FILES:
@@ -98,7 +98,12 @@ def assemble(out: Path, source_commit: str) -> None:
         "package": NAME,
         "version": VERSION,
         "distribution": "independent npm package; versioning is its own SemVer line",
-        "source_commit": source_commit,
+        # packaging_commit is the workflow commit that assembled this npm
+        # staging package (on pull_request events, $GITHUB_SHA is GitHub's
+        # temporary merge ref). binary_source_commit is the commit that
+        # actually produced the WASM binaries, from build-info.json.
+        "packaging_commit": packaging_commit,
+        "binary_source_commit": build_info["producer"]["source_commit"],
         "source_repository": "https://github.com/lecodev-26/nexus-q",
         "workspace_version_at_source": build_info["workspace_version"],
         "producer": build_info["producer"],
@@ -125,10 +130,10 @@ def assemble(out: Path, source_commit: str) -> None:
         f"{sha256(out / name)}  {name}" for name in STAGED_FILES if name != "SHA256SUMS"
     ]
     (out / "SHA256SUMS").write_text("\n".join(lines) + "\n")
-    print(f"staged {NAME}@{VERSION} from {source_commit} in {out}")
+    print(f"staged {NAME}@{VERSION} packaged at {packaging_commit} in {out}")
 
 
-def verify(out: Path, source_commit: str) -> None:
+def verify(out: Path, packaging_commit: str) -> None:
     present = sorted(p.name for p in out.iterdir() if p.is_file())
     if present != sorted(STAGED_FILES):
         sys.exit(f"staged files {present} != expected {sorted(STAGED_FILES)}")
@@ -143,8 +148,10 @@ def verify(out: Path, source_commit: str) -> None:
         if not (out / target[2:]).is_file():
             sys.exit(f"exports target missing: {target}")
     manifest = json.loads((out / "artifact-manifest.json").read_text())
-    if manifest["source_commit"] != source_commit:
-        sys.exit("manifest source commit mismatch")
+    if "source_commit" in manifest:
+        sys.exit("manifest must use packaging_commit/binary_source_commit, not source_commit")
+    if manifest["packaging_commit"] != packaging_commit:
+        sys.exit("manifest packaging commit mismatch")
     if manifest["package"] != NAME or manifest["version"] != VERSION:
         sys.exit("manifest identity mismatch")
     # Manifest must list exactly the staged files it can hash (itself and
@@ -164,6 +171,7 @@ def verify(out: Path, source_commit: str) -> None:
     # the staged binaries must match the hashes build-info.json records.
     build_info = json.loads((out / "build-info.json").read_text())
     provenance_pairs = {
+        "binary_source_commit": build_info["producer"]["source_commit"],
         "producer": build_info["producer"],
         "binary_input_digest_sha256": build_info["binary_input_digest_sha256"],
         "cargo_lock_sha256": build_info["cargo_lock_sha256"],
@@ -210,12 +218,12 @@ def main() -> None:
     for command in ("assemble", "verify"):
         p = sub.add_parser(command)
         p.add_argument("--out", required=True, type=Path)
-        p.add_argument("--source-commit", required=True)
+        p.add_argument("--packaging-commit", required=True)
     args = parser.parse_args()
     if args.command == "assemble":
-        assemble(args.out, args.source_commit)
+        assemble(args.out, args.packaging_commit)
     else:
-        verify(args.out, args.source_commit)
+        verify(args.out, args.packaging_commit)
 
 
 if __name__ == "__main__":
