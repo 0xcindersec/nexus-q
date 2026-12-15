@@ -4,13 +4,13 @@ The static browser experience lives in `site/playground/`. It uses the `nexusq-w
 
 ## Build the browser package
 
-Install a Rust toolchain with the `wasm32-unknown-unknown` target and `wasm-pack`, then run:
+Install Rust 1.88.0 with the `wasm32-unknown-unknown` target, `wasm-pack` 0.13.1, and Binaryen `wasm-opt` version 124, then run:
 
 ```sh
 ./scripts/build-playground-wasm.sh
 ```
 
-The GitHub Actions workflow `NEXUS-Q Playground WASM` performs the same build and uploads `nexusq-playground-wasm` as a short-lived workflow artifact. Download that artifact into `site/playground/pkg/` when a local environment cannot compile the WASM target itself.
+The GitHub Actions workflow `NEXUS-Q Playground WASM` performs the same build and uploads the committed package as `nexusq-playground-wasm` and the rebuilt package as `nexusq-playground-wasm-rebuilt` (short-lived workflow artifacts). Download the rebuilt artifact into `site/playground/pkg/` and regenerate `build-info.json` with it when a local environment cannot compile the WASM target itself.
 
 ## Preview the static site
 

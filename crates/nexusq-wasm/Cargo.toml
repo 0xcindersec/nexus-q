@@ -27,3 +27,9 @@ getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 
 [lints.rust]
 unsafe_code = "forbid"
+
+# Release packaging only: Binaryen size optimization. The enable flags match
+# features emitted by the pinned Rust target; they do not change the API,
+# Sealed v1 format, suite, or cryptographic guarantees.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Os", "--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-mutable-globals"]

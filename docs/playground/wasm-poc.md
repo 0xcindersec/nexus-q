@@ -1,42 +1,138 @@
-# NEXUS-Q Playground — WebAssembly proof of concept
+# NEXUS-Q WebAssembly package
 
-The `nexusq-wasm` crate is an isolated browser bridge over the existing
-`nexusq-core` ML-DSA-65, ML-KEM-768, and Sealed v1 APIs. It does not change the server,
-CLI, Vault, or existing website.
+`nexusq-wasm` is an experimental browser bridge over the existing
+`nexusq-core` ML-DSA-65, pure ML-KEM-768, and Sealed v1 APIs. The committed
+web package lives in `site/playground/pkg/` and powers the Playground. It is
+not published to npm or crates.io yet, and it must not be presented as an
+independently audited or production-ready cryptographic product.
 
-## Security boundaries
+## Status and distribution
 
-- Browser randomness is provided by `getrandom`'s `wasm_js` backend, which
-  delegates to the browser's Web Crypto implementation. There is no fallback
-  to `Math.random()`.
-- ML-DSA and ML-KEM private key objects remain owned by Rust values in WASM;
-  the bridge intentionally has no private-key export method.
-- The ML-KEM shared secret is exposed only for an educational local
-  interoperability demonstration. Applications must not log or persist it.
-- Sealed v1 bindings (`WasmSealedRecipientKeyPair`, `sealed_seal`,
-  `sealed_suite_id`) are a thin layer over `nexusq-core` suite `0x0001`
-  (X-Wing + HKDF-SHA256 + AES-256-GCM, issue #290). The recipient private
-  key, X-Wing shared secret, and derived AEAD key never cross into
-  JavaScript; only the 1216-byte public key, sealed artifact, and opened
-  plaintext do. Context is mandatory public UTF-8 of 1..=1024 bytes,
-  plaintext is at most 16 MiB, unknown suites fail closed with no
-  fallback, and errors are stable codes with generic opening failures.
-  Sealed v1 does not authenticate the sender.
-- WebAssembly does not by itself guarantee secure memory erasure, protect
-  against malicious browser extensions, or make this code independently
-  audited. Do not use this proof of concept to protect production secrets.
+- Package version follows the workspace version (`4.2.0` at the time of
+  writing); the generated `package.json` is compared byte-for-byte in CI.
+- The committed package is the `--target web` build. CI also smoke-tests a
+  `--target bundler` build, but only the web package is committed.
+- There is no npm installation command yet. Until a release asset or npm
+  package is explicitly published, integrate by copying a reviewed package
+  directory from this repository or by building from source with the pinned
+  toolchain below. Do not hot-link the Playground files as a stable CDN API.
 
-## Build
+## Build from source
+
+The reproducible package build pins Rust `1.88.0`, `wasm-pack` `0.13.1`,
+`wasm-bindgen` `0.2.129` (from `Cargo.lock`), and Binaryen `wasm-opt`
+version `124`. Release packaging runs Binaryen with `-Os` plus the feature
+flags declared in `crates/nexusq-wasm/Cargo.toml`
+(`--enable-bulk-memory`, `--enable-nontrapping-float-to-int`, and
+`--enable-mutable-globals`) so the optimizer accepts the features emitted
+for `wasm32-unknown-unknown`. This is a packaging optimization only: it does
+not change the JavaScript API, Sealed v1 format, suite `0x0001`, limits, or
+cryptographic guarantees.
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo check -p nexusq-wasm --target wasm32-unknown-unknown --locked
-cargo test -p nexusq-wasm --locked
+cargo install wasm-pack --version '=0.13.1' --locked
+# Install Binaryen version_124 and put its bin/ directory on PATH.
+./scripts/build-playground-wasm.sh
 ```
 
-A production package still needs a reviewed `wasm-bindgen`/`wasm-pack` build,
-versioned JS bindings, browser integration tests, CSP review, memory-lifecycle
-review, and cross-browser verification.
+For a bundler-oriented package, build the same crate with
+`wasm-pack build crates/nexusq-wasm --target bundler --release` using the
+same pinned tools. The bundler output is currently a CI smoke test, not a
+second committed distribution.
+
+## Web integration
+
+Serve the `.wasm` file as `application/wasm`, over HTTPS (or `localhost`
+for development), and allow WebAssembly compilation in your Content
+Security Policy. The Playground declares `'wasm-unsafe-eval'` in
+`vercel.json`; your deployment must make the equivalent decision in its own
+headers. The CI MIME/CSP smoke test serves the package from a local HTTP
+server and checks the declared configuration; it does not verify the real
+Vercel deployment behaviour.
+
+```js
+import init, {
+  WasmSealedRecipientKeyPair,
+  sealed_seal,
+  sealed_suite_id,
+} from "./pkg/nexusq_wasm.js";
+
+await init();
+
+const recipient = WasmSealedRecipientKeyPair.generate();
+const publicKey = recipient.public_key(); // 1216 bytes, safe to publish
+const context = "example-app:document:v1";
+const artifact = sealed_seal(
+  publicKey,
+  context,
+  new TextEncoder().encode("hello"),
+);
+const plaintext = recipient.open(context, artifact);
+console.log(sealed_suite_id(), new TextDecoder().decode(plaintext));
+recipient.free();
+```
+
+Call `free()` on key-pair objects when they are no longer needed. There is
+no private-key import/export or persistence API: reloading the page loses
+ephemeral recipient keys, so artifacts sealed to them can no longer be
+opened unless the application has a separately reviewed key-lifecycle
+design. Do not invent one by storing JavaScript copies of secrets; the
+Sealed v1 private key is deliberately not exposed.
+
+## Sealed v1 contract
+
+Sealed v1 is suite `0x0001`: X-Wing (ML-KEM-768 || X25519) +
+HKDF-SHA256 + AES-256-GCM, as frozen in issue #290. The recipient private
+key, X-Wing shared secret, and derived AEAD key never cross into
+JavaScript; only the 1216-byte public key, sealed artifact, and opened
+plaintext do.
+
+- `context` is mandatory public UTF-8 of 1..=1024 bytes, must match
+  byte-for-byte when opening, and must not contain NUL or U+FEFF (BOM).
+  Treat it as a domain-separation label, not as secret data.
+- Plaintext is at most 16 MiB.
+- Unknown suites fail closed with no fallback or downgrade.
+- Errors are stable codes (`invalid_context`,
+  `invalid_recipient_public_key`, `unsupported_suite`, `invalid_artifact`,
+  `open_failed`, and the other core codes). Opening failures after
+  structural and suite validation are intentionally generic
+  (`open_failed`) and do not distinguish tampering, truncation of the
+  authenticated tail, wrong context, or wrong recipient.
+- **Sealed v1 does not authenticate the sender.** Anyone who knows the
+  recipient public key can create a valid artifact. Authenticate the sender
+  separately if your application needs that property, and pin signer keys
+  out of band.
+
+## Other bindings and their limits
+
+- `WasmMlDsa65KeyPair` / `ml_dsa_65_verify` expose ML-DSA-65 signing and
+  verification. The private signing key remains in Rust/WASM and has no
+  export method.
+- `WasmMlKem768KeyPair` / `ml_kem_768_encapsulate` expose pure ML-KEM-768
+  for educational interoperability demonstrations. Unlike Sealed v1, this
+  demonstration API returns the shared secret to JavaScript. Do not log,
+  persist, or build production encryption directly on that exposed secret;
+  prefer Sealed v1 for recipient encryption.
+- Browser randomness comes from `getrandom`'s `wasm_js` backend delegating
+  to Web Crypto. There is no `Math.random()` fallback.
+
+## Security limitations
+
+- Same-origin JavaScript, XSS, or a malicious browser extension can call
+  live key objects as a sign/open oracle and read plaintexts and public
+  outputs. WASM is not a hardware key store and does not provide
+  `extractable: false` isolation from the host page.
+- Zeroization in WASM/JavaScript is best-effort. Linear memory, generated
+  glue copies, `Uint8Array` copies, and garbage collection can retain data
+  beyond the lifetime of a Rust value.
+- The package has real-browser tests for Sealed v1 in headless Chrome (and
+  Firefox when available in CI), plus bundler and MIME/CSP smoke tests.
+  That is functional evidence, not an independent security audit, FIPS
+  validation, or a cross-browser support guarantee.
+- Do not use this experimental package to protect production secrets until
+  key lifecycle, deployment, and review requirements for your application
+  have been explicitly addressed.
 
 ## Package provenance and freshness
 
@@ -49,12 +145,14 @@ producer commit. The provenance script, workflow, and manifest itself are
 listed separately as verification files and excluded from that digest, so
 later verification metadata is not attributed to the producer run.
 
-The manifest also records the pinned Rust/wasm-pack/wasm-bindgen versions,
-the effective build command (with `<output-dir>` for the temporary A/B
-directories), and the SHA-256 and size of every package file. CI explicitly
-checks the Rust and wasm-pack versions, the `wasm-bindgen` version in
-`Cargo.lock`, and the version reported by every `wasm-bindgen` CLI binary
-that wasm-pack actually used from its cache.
+The manifest also records the pinned Rust, wasm-pack, wasm-bindgen, and
+Binaryen wasm-opt versions and flags, the effective build command (with
+`<output-dir>` for the temporary A/B directories), and the SHA-256 and size
+of every package file. CI explicitly checks the Rust, wasm-pack, and
+wasm-opt versions, the `wasm-bindgen` version in `Cargo.lock`, and the
+version reported by every `wasm-bindgen` CLI binary that wasm-pack actually
+used from its cache. The Binaryen archive downloaded in CI is verified
+against a pinned SHA-256 before use.
 
 `package.json` is generated by wasm-pack and compared byte-for-byte. Its
 `homepage` and `keywords` fields come from crate metadata already present at

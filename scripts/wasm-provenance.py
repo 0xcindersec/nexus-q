@@ -47,7 +47,6 @@ BUILD_FLAGS = [
     "--target",
     "web",
     "--release",
-    "--no-opt",
     "--out-dir",
     "<output-dir>",
     "--out-name",
@@ -58,6 +57,13 @@ TOOLS = {
     "target": "wasm32-unknown-unknown",
     "wasm_pack": "0.13.1",
     "wasm_bindgen": "0.2.129",
+    "wasm_opt": "124",
+    "wasm_opt_flags": [
+        "-Os",
+        "--enable-bulk-memory",
+        "--enable-nontrapping-float-to-int",
+        "--enable-mutable-globals",
+    ],
 }
 
 
