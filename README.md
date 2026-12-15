@@ -27,7 +27,7 @@
 
 | Start here | Explore deeper |
 |---|---|
-| [Overview and design](#overview) · [Desktop applications](#desktop-applications) · [Cryptography](#cryptography) · [Quick start](#quick-start) | [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [Security model](docs/SECURITY_MODEL.md) |
+| [Packages & SDKs](#packages--sdks) · [Overview and design](#overview) · [Desktop applications](#desktop-applications) · [Cryptography](#cryptography) · [Quick start](#quick-start) | [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [Security model](docs/SECURITY_MODEL.md) |
 | [Benchmarks and measured results](#benchmarks) · [Installation](#installation) | [Benchmark Arena and methodology](arena/README.md) · [Benchmark index](BENCHMARKS.md) · [Performance reports](docs/performance/) |
 | [Project status and versions](#status) · [Security and assurance](#security-and-assurance) | [Roadmap](docs/ROADMAP.md) · [Release notes](docs/V4_RELEASE.md) · [Security policy](SECURITY.md) |
 | [Documentation index](#documentation) · [Contributing](#contributing) · [Contributors](#contributors) · [License](#license) | [Website](https://nexus-q.link) · [Releases](https://github.com/lecodev-26/nexus-q/releases) · [Discussions](https://github.com/lecodev-26/nexus-q/discussions) |
@@ -40,9 +40,37 @@
 | Current `main` toolchain | MSRV Rust 1.88 (standalone ML-KEM/ML-DSA 1.85); official builder Rust 1.100.1 — see [toolchain policy](docs/TOOLCHAIN_POLICY.md) |
 | Cryptography | Standardized classical and post-quantum primitives; see [Cryptography](#cryptography) and [`docs/CRYPTOGRAPHY.md`](docs/CRYPTOGRAPHY.md) |
 | Default implementation path | RustCrypto; the native backend is experimental and opt-in |
-| Interfaces | Rust library, CLI and server; C ABI for native interoperability |
+| Interfaces | Rust library, CLI and server; experimental WebAssembly package for the web; C ABI for native interoperability |
 | License | MIT OR Apache-2.0 |
 | Assurance boundary | Security CI, fuzz targets and documented threat model; no independent external audit or certification claimed |
+
+## Packages & SDKs
+
+NEXUS-Q is distributed through two public package ecosystems, plus a native interoperability layer. Each distribution has its own version line: do not infer one package's version or maturity from another.
+
+| Distribution | Package | Version | Install | Maturity |
+|---|---|---|---|---|
+| **NEXUS-Q for Rust** | Library, CLI and server on [crates.io](https://crates.io/crates/nexusq) | `4.2.0` | `cargo install nexusq-cli --version 4.2.0` | Primary, actively maintained distribution |
+| **NEXUS-Q for Web** | [`@nexusq/wasm`](https://www.npmjs.com/package/@nexusq/wasm) on npm | `0.1.0` | `npm install @nexusq/wasm` | Independent, experimental WebAssembly distribution |
+| **Native interoperability** | C ABI (`nexusq-c`) and C++ wrapper (`nexusq-cpp`) in this repository | Workspace `4.2.0` | Build from source | Low-level interoperability; no prebuilt SDK runtime binaries in the v4.2.0 GitHub release |
+
+### NEXUS-Q for Rust
+
+The Rust distribution is the main product surface: the `nexusq` library metacrate, the `nexusq` CLI (`nexusq-cli`) and the authenticated HTTP server (`nexusq-server`), published on crates.io at version `4.2.0`. See [Installation](#installation) for the individual crates.
+
+### NEXUS-Q for Web
+
+[`@nexusq/wasm@0.1.0`](https://www.npmjs.com/package/@nexusq/wasm) is a new, independent npm distribution of the Rust core compiled to WebAssembly, with its own SemVer line. It is not one of the earlier language SDKs and does not inherit their packaging or versioning.
+
+```bash
+npm install @nexusq/wasm
+```
+
+It targets browsers and web bundlers and exposes Sealed v1 recipient encryption plus ML-DSA-65 and an educational pure ML-KEM-768 demonstration API. It is **experimental and not production-ready**: Sealed v1 does not authenticate the sender, there is no key persistence or private-key import/export, the ML-KEM demonstration API exposes the shared secret to JavaScript, Node.js is not a declared compatible runtime, and there is no independent external audit or FIPS validation. Read the [WASM package documentation](docs/playground/wasm-poc.md) before integrating it.
+
+### Native interoperability
+
+The C ABI and the thin C++ wrapper over it are retained for native integration. They expose only the operations implemented by the C API — not the full Rust surface — and are built from source; no prebuilt SDK runtime binaries are distributed with the v4.2.0 GitHub release, and no C ABI stability commitment is made. Earlier language SDKs remain in maintenance mode and are not part of the Rust or Web distributions above.
 
 ## Capability and maturity matrix
 
@@ -50,7 +78,8 @@ This is a quick orientation, not a substitute for the per-module documentation o
 
 | Status | Capability | Qualification |
 |---|---|---|
-| Available | Rust core, CLI, server, vault/storage workflows, policy checks and audit logging | Rust is the supported development and release ecosystem. |
+| Available | Rust core, CLI, server, vault/storage workflows, policy checks and audit logging | Rust is the primary, actively maintained development and release ecosystem. |
+| Experimental | `@nexusq/wasm` WebAssembly package for browsers and web bundlers | Independent npm distribution at `0.1.0`; Sealed v1 does not authenticate the sender, keys are ephemeral, Node.js is not declared compatible, and it is not production-ready. See [Packages & SDKs](#packages--sdks). |
 | Available | Standardized cryptographic algorithms via the default RustCrypto path, including ML-KEM/ML-DSA capability in the project | Algorithm support at the library level does not mean every CLI command or SDK exposes every operation. |
 | Experimental / opt-in | Native ML-KEM/ML-DSA backend behind `native-backend` | Not enabled by default in core, CLI or server; not independently audited. See [native backend notes](docs/performance/NATIVE_BACKEND_FEATURE.md). |
 | Integration-specific | HSM module and hardware-provider abstractions | Do not infer that a particular HSM, TPM, Secure Element or enclave is supported or provides hardware isolation without checking the relevant adapter and deployment docs. |
@@ -69,12 +98,13 @@ This is a quick orientation, not a substitute for the per-module documentation o
 
 ## Modules and interfaces
 
-NEXUS-Q is a Rust-first project. Rust is the sole actively maintained development ecosystem and owns the cryptographic core, CLI, server and supported application interfaces. C/C++ and native assembly remain low-level interoperability or implementation components; they are not separate primary SDK products.
+NEXUS-Q is a Rust-first project. Rust owns the cryptographic core, CLI, server and primary supported application interfaces, and remains the main actively maintained ecosystem. The experimental `@nexusq/wasm` package is a separate, independently versioned WebAssembly distribution of that core for the web; it does not make the earlier language SDKs actively maintained again. C/C++ and native assembly remain low-level interoperability or implementation components; they are not separate primary SDK products.
 
 | Area | Main components | Purpose / boundary |
 |---|---|---|
 | Core and primitives | `nexusq-core`, `nexusq-kernels`, `nexusq-ml-kem`, `nexusq-ml-dsa` | Core security logic and algorithm-focused crates |
 | Application interfaces | `nexusq`, `nexusq-cli`, `nexusq-server` | Aggregate Rust API, command-line interface, authenticated HTTP service |
+| Web distribution | `@nexusq/wasm` (npm), `nexusq-wasm` (workspace crate) | Experimental browser/bundler bindings over the Rust core; independently versioned npm package, ephemeral keys, no sender authentication in Sealed v1 |
 | Native interoperability | `nexusq-c`, `nexusq-cpp`, native assembly | C ABI and C++ wrapper for native integration; assembly is an implementation detail of explicitly selected native components |
 | Optional services | `nexusq-admin`, `nexusq-enrollment`, `nexusq-ha`, `nexusq-hsm`, `nexusq-ocsp`, `nexusq-pki-cluster`, `nexusq-tsa`, `nexusq-x509` | Administration, enrollment, high availability, hardware integration and PKI-related modules; consult individual docs for operational scope |
 | Performance evidence | `arena/`, `BENCHMARKS.md`, `docs/performance/` | Benchmark adapters, methodology, measured reports and historical engineering decisions |
@@ -421,7 +451,11 @@ The generated archive contains the CLI, server, non-secret configuration example
 
 ## Installation
 
-NEXUS-Q v4.2.0 is the current published Rust release. crates.io publication of the 4.2.0 crates is a separate, subsequent step; until it completes, the commands below resolve to the previously published versions, and the GitHub release provides the Linux tarball. Rust is the sole actively maintained development and release ecosystem. Registry availability is not proof of build provenance; see [`docs/V4_RELEASE.md`](docs/V4_RELEASE.md) for release evidence and limitations.
+Install NEXUS-Q from the ecosystem that matches your application. The Rust crates, the npm WebAssembly package and the native interoperability layer are versioned independently.
+
+### Rust / crates.io
+
+NEXUS-Q `4.2.0` is the current published Rust release on crates.io. Registry availability is not proof of build provenance; see [`docs/V4_RELEASE.md`](docs/V4_RELEASE.md) for release evidence and limitations.
 
 | Rust component | Install |
 |---|---|
@@ -431,9 +465,28 @@ NEXUS-Q v4.2.0 is the current published Rust release. crates.io publication of t
 | ML-DSA | `cargo add nexusq-ml-dsa@4.2.0` — [crates.io](https://crates.io/crates/nexusq-ml-dsa) |
 | CLI | `cargo install nexusq-cli --version 4.2.0` — [crates.io](https://crates.io/crates/nexusq-cli) |
 | Server | `cargo install nexusq-server --version 4.2.0` — [crates.io](https://crates.io/crates/nexusq-server) |
-| C ABI | Build `nexusq-c` from source; no prebuilt SDK runtime binaries are distributed with the [v4.2.0 GitHub release](https://github.com/lecodev-26/nexus-q/releases/tag/v4.2.0). |
 
 The `nexusq` metacrate groups the published Rust library crates (`nexusq-core`, `nexusq-kernels`, `nexusq-ml-kem`, `nexusq-ml-dsa`). The CLI and server are independently installable. Optional Rust modules and the experimental native backend have their own feature and publication boundaries; consult their crate documentation before enabling them.
+
+### JavaScript / npm / WebAssembly
+
+The independent WebAssembly package is published on npm as [`@nexusq/wasm@0.1.0`](https://www.npmjs.com/package/@nexusq/wasm):
+
+```bash
+npm install @nexusq/wasm
+```
+
+```js
+import init, { WasmSealedRecipientKeyPair, sealed_seal } from "@nexusq/wasm";
+
+await init();
+```
+
+This version line is independent of the Rust `4.2.0` release. The package targets browsers and web bundlers; Node.js is not declared as a compatible runtime. It is experimental and not production-ready: Sealed v1 does not authenticate the sender, recipient keys are ephemeral with no persistence or private-key import/export, and the educational ML-KEM-768 demonstration API exposes the shared secret to JavaScript. There is no independent external audit or FIPS validation. See the [WASM package documentation](docs/playground/wasm-poc.md) for integration, CSP/MIME requirements and the full security limitations.
+
+### C / C++ / native interoperability
+
+Build the C ABI (`nexusq-c`) and the C++ wrapper (`nexusq-cpp`) from this repository's source. No prebuilt SDK runtime binaries are distributed with the [v4.2.0 GitHub release](https://github.com/lecodev-26/nexus-q/releases/tag/v4.2.0), the exposed surface is limited to the operations implemented by the C API, and no C ABI stability commitment is made. See [`crates/nexusq-c`](crates/nexusq-c/README.md), [`crates/nexusq-cpp`](crates/nexusq-cpp/README.md) and the [SDK guide](docs/user/SDK.md).
 
 <div align="center">
 
