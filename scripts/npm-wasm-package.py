@@ -68,7 +68,8 @@ def package_json() -> dict:
         "files": STAGED_FILES,
         "sideEffects": False,
         "publishConfig": {"access": "public"},
-        "engines": {"node": ">=18"},
+        # No "engines" field: this is a web-target package for browsers and
+        # web bundlers; Node.js compatibility is not declared or promised.
     }
 
 
@@ -136,20 +137,67 @@ def verify(out: Path, source_commit: str) -> None:
         sys.exit("package identity mismatch")
     if pkg["files"] != STAGED_FILES or pkg["publishConfig"]["access"] != "public":
         sys.exit("package files/publishConfig mismatch")
+    if "engines" in pkg:
+        sys.exit("package must not declare engines; Node.js is not supported")
     for target in ("./nexusq_wasm.js", "./nexusq_wasm.d.ts", "./nexusq_wasm_bg.wasm"):
         if not (out / target[2:]).is_file():
             sys.exit(f"exports target missing: {target}")
     manifest = json.loads((out / "artifact-manifest.json").read_text())
     if manifest["source_commit"] != source_commit:
         sys.exit("manifest source commit mismatch")
+    if manifest["package"] != NAME or manifest["version"] != VERSION:
+        sys.exit("manifest identity mismatch")
+    # Manifest must list exactly the staged files it can hash (itself and
+    # SHA256SUMS excluded): no missing entries, no extras.
+    manifest_expected = sorted(
+        name for name in STAGED_FILES if name not in ("artifact-manifest.json", "SHA256SUMS")
+    )
+    if sorted(manifest["files"]) != manifest_expected:
+        sys.exit(
+            f"manifest files {sorted(manifest['files'])} != expected {manifest_expected}"
+        )
     for name, recorded in manifest["files"].items():
         path = out / name
         if sha256(path) != recorded["sha256"] or path.stat().st_size != recorded["size"]:
             sys.exit(f"manifest mismatch for {name}")
+    # Provenance fields must match the staged build-info.json exactly, and
+    # the staged binaries must match the hashes build-info.json records.
+    build_info = json.loads((out / "build-info.json").read_text())
+    provenance_pairs = {
+        "producer": build_info["producer"],
+        "binary_input_digest_sha256": build_info["binary_input_digest_sha256"],
+        "cargo_lock_sha256": build_info["cargo_lock_sha256"],
+        "tools": build_info["tools"],
+        "build_flags": build_info["build_flags"],
+        "workspace_version_at_source": build_info["workspace_version"],
+    }
+    for field, expected in provenance_pairs.items():
+        if manifest[field] != expected:
+            sys.exit(f"manifest provenance field {field} != build-info.json")
+    if sorted(build_info["files"]) != sorted(BINARY_FILES + ["package.json"]):
+        sys.exit("build-info.json file set mismatch")
+    for name in BINARY_FILES:
+        recorded = build_info["files"][name]
+        path = out / name
+        if sha256(path) != recorded["sha256"] or path.stat().st_size != recorded["size"]:
+            sys.exit(f"build-info.json mismatch for {name}")
+    # SHA256SUMS must cover exactly the staged files except itself, once each.
+    sums_expected = sorted(name for name in STAGED_FILES if name != "SHA256SUMS")
+    seen = []
     for line in (out / "SHA256SUMS").read_text().splitlines():
-        digest, name = line.split("  ", 1)
+        parts = line.split("  ", 1)
+        if len(parts) != 2 or len(parts[0]) != 64:
+            sys.exit(f"SHA256SUMS malformed line: {line!r}")
+        digest, name = parts
+        seen.append(name)
+        if name not in sums_expected:
+            sys.exit(f"SHA256SUMS unexpected entry: {name}")
         if sha256(out / name) != digest:
             sys.exit(f"SHA256SUMS mismatch for {name}")
+    if len(seen) != len(set(seen)):
+        sys.exit("SHA256SUMS has duplicate entries")
+    if sorted(seen) != sums_expected:
+        sys.exit(f"SHA256SUMS covers {sorted(seen)} != expected {sums_expected}")
     for license_name in ("LICENSE-MIT", "LICENSE-APACHE"):
         if (out / license_name).read_bytes() != (ROOT / license_name).read_bytes():
             sys.exit(f"{license_name} differs from repository license")
