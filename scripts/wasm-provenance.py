@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Generate and verify provenance for the committed Playground WASM package.
+
+The manifest binds the committed package files to the exact relevant source
+inputs (by content digest), the lockfile, the pinned toolchain and the build
+flags. CI rebuilds the package twice, requires byte-identical outputs, and
+requires those outputs to match the committed package and manifest. A stale
+package, a stale manifest, or a non-reproducible build fails the check.
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE_FILES = [
+    "nexusq_wasm.d.ts",
+    "nexusq_wasm.js",
+    "nexusq_wasm_bg.wasm",
+    "nexusq_wasm_bg.wasm.d.ts",
+    "package.json",
+]
+INPUT_PATHS = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "crates/nexusq-core",
+    "crates/nexusq-ml-dsa",
+    "crates/nexusq-ml-kem",
+    "crates/nexusq-wasm",
+    "scripts/build-playground-wasm.sh",
+    "scripts/wasm-provenance.py",
+    ".github/workflows/playground-wasm.yml",
+]
+BUILD_FLAGS = [
+    "wasm-pack",
+    "build",
+    "crates/nexusq-wasm",
+    "--target",
+    "web",
+    "--release",
+    "--no-opt",
+    "--out-name",
+    "nexusq_wasm",
+]
+TOOLS = {
+    "rust": "1.88.0",
+    "target": "wasm32-unknown-unknown",
+    "wasm_pack": "0.13.1",
+    "wasm_bindgen": "0.2.129",
+}
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    return sha256_bytes(path.read_bytes())
+
+
+def input_files() -> list[Path]:
+    files: list[Path] = []
+    for relative in INPUT_PATHS:
+        path = ROOT / relative
+        if path.is_dir():
+            files.extend(p for p in sorted(path.rglob("*")) if p.is_file())
+        elif path.is_file():
+            files.append(path)
+        else:
+            raise SystemExit(f"missing provenance input: {relative}")
+    return files
+
+
+def input_digest() -> str:
+    digest = hashlib.sha256()
+    for path in input_files():
+        relative = path.relative_to(ROOT).as_posix()
+        digest.update(relative.encode())
+        digest.update(b"\0")
+        digest.update(sha256_file(path).encode())
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def workspace_version() -> str:
+    text = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    match = re.search(r"\[workspace\.package\][^\[]*?^version\s*=\s*\"([^\"]+)\"",
+                      text, re.MULTILINE | re.DOTALL)
+    if not match:
+        raise SystemExit("workspace version not found in Cargo.toml")
+    return match.group(1)
+
+
+def package_entries(pkg: Path) -> dict:
+    entries = {}
+    for name in PACKAGE_FILES:
+        path = pkg / name
+        if not path.is_file():
+            raise SystemExit(f"missing package file: {path}")
+        entries[name] = {"sha256": sha256_file(path), "size": path.stat().st_size}
+    return entries
+
+
+def build_manifest(pkg: Path, source_commit: str, source_run_id: str,
+                   artifact_id: str) -> dict:
+    return {
+        "schema": 1,
+        "package": "nexusq-wasm",
+        "workspace_version": workspace_version(),
+        "source_commit": source_commit,
+        "source_workflow_run_id": source_run_id,
+        "source_artifact_id": artifact_id,
+        "input_digest_sha256": input_digest(),
+        "cargo_lock_sha256": sha256_file(ROOT / "Cargo.lock"),
+        "tools": TOOLS,
+        "build_flags": BUILD_FLAGS,
+        "files": package_entries(pkg),
+    }
+
+
+def fail(message: str) -> None:
+    print(f"wasm provenance check failed: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def check(args: argparse.Namespace) -> None:
+    manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+    committed = Path(args.pkg)
+    rebuilt = Path(args.rebuilt)
+
+    if manifest.get("schema") != 1:
+        fail("unsupported manifest schema")
+    if manifest.get("workspace_version") != workspace_version():
+        fail("manifest workspace_version does not match Cargo.toml")
+    if manifest.get("input_digest_sha256") != input_digest():
+        fail("relevant source inputs changed; regenerate package and manifest")
+    if manifest.get("cargo_lock_sha256") != sha256_file(ROOT / "Cargo.lock"):
+        fail("Cargo.lock changed; regenerate package and manifest")
+    if manifest.get("tools") != TOOLS:
+        fail("manifest tools do not match the pinned toolchain")
+    if manifest.get("build_flags") != BUILD_FLAGS:
+        fail("manifest build flags do not match the workflow")
+
+    package_json = json.loads((committed / "package.json").read_text(encoding="utf-8"))
+    if package_json.get("version") != workspace_version():
+        fail("package.json version does not match workspace version")
+
+    committed_entries = package_entries(committed)
+    rebuilt_entries = package_entries(rebuilt)
+    if manifest.get("files") != committed_entries:
+        fail("manifest file hashes do not match the committed package")
+    if rebuilt_entries != committed_entries:
+        fail("rebuilt package differs from the committed package (stale package)")
+
+    print("wasm provenance check passed")
+    print(f"input_digest_sha256={manifest['input_digest_sha256']}")
+    for name in PACKAGE_FILES:
+        print(f"{committed_entries[name]['sha256']}  {name}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    write = sub.add_parser("write", help="write build-info.json for a package")
+    write.add_argument("--pkg", required=True)
+    write.add_argument("--out", required=True)
+    write.add_argument("--source-commit", required=True)
+    write.add_argument("--source-run-id", required=True)
+    write.add_argument("--artifact-id", required=True)
+
+    verify = sub.add_parser("check", help="verify committed package and manifest")
+    verify.add_argument("--pkg", required=True)
+    verify.add_argument("--rebuilt", required=True)
+    verify.add_argument("--manifest", required=True)
+
+    args = parser.parse_args()
+    if args.command == "write":
+        manifest = build_manifest(Path(args.pkg), args.source_commit,
+                                  args.source_run_id, args.artifact_id)
+        Path(args.out).write_text(json.dumps(manifest, indent=2) + "\n",
+                                  encoding="utf-8")
+        print(f"wrote {args.out}")
+    else:
+        check(args)
+
+
+if __name__ == "__main__":
+    main()

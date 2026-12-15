@@ -28,3 +28,17 @@ cargo test -p nexusq-wasm --locked
 A production package still needs a reviewed `wasm-bindgen`/`wasm-pack` build,
 versioned JS bindings, browser integration tests, CSP review, memory-lifecycle
 review, and cross-browser verification.
+
+## Package provenance and freshness
+
+`site/playground/pkg/build-info.json` records the source commit and workflow
+run that produced the committed package, the SHA-256 digest of the relevant
+source inputs and `Cargo.lock`, the pinned Rust/wasm-pack/wasm-bindgen
+versions, the exact build flags, and the SHA-256 and size of every package
+file.
+
+The Playground WASM workflow rebuilds the package twice in GitHub Actions,
+requires byte-identical outputs, and fails if the rebuilt package, the
+committed package, the manifest, the input digest, or the package version do
+not match. Regenerate the package and manifest together whenever a relevant
+input changes; do not edit the committed package by hand.

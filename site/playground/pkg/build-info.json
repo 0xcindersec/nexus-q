@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "package": "nexusq-wasm",
+  "workspace_version": "4.2.0",
+  "source_commit": "cd2c7a3f618ff6700af404510db7fd54f3b9dcc5",
+  "source_workflow_run_id": "49326799193",
+  "source_artifact_id": "16774514323",
+  "input_digest_sha256": "eec5621f6e89de3ea17c85d14cc7593880d7d4113e5768ef76479bad353c9de2",
+  "cargo_lock_sha256": "ce9f0858004e8e5cc3d0b83527f549093e3ae1d6d5c73a269e821f2e9096f0d3",
+  "tools": {
+    "rust": "1.88.0",
+    "target": "wasm32-unknown-unknown",
+    "wasm_pack": "0.13.1",
+    "wasm_bindgen": "0.2.129"
+  },
+  "build_flags": [
+    "wasm-pack",
+    "build",
+    "crates/nexusq-wasm",
+    "--target",
+    "web",
+    "--release",
+    "--no-opt",
+    "--out-name",
+    "nexusq_wasm"
+  ],
+  "files": {
+    "nexusq_wasm.d.ts": {
+      "sha256": "dadfa5f9452b53a0629c3f360d9614e96ee892a0ef76a8472a3e5a4589a7fc16",
+      "size": 4217
+    },
+    "nexusq_wasm.js": {
+      "sha256": "4813c67e31494c53076bc3d2ec9fb3abd40cff26b13990cc06e664df23747157",
+      "size": 15607
+    },
+    "nexusq_wasm_bg.wasm": {
+      "sha256": "e3483806910dd75e00aa04e61849c2cbd30d136ca2275bcfd9e412c465536965",
+      "size": 162770
+    },
+    "nexusq_wasm_bg.wasm.d.ts": {
+      "sha256": "dc07f020ff45148f71474f3c4a967ab4fd6ea7fe50b64f6edb418c088cbbb27b",
+      "size": 1302
+    },
+    "package.json": {
+      "sha256": "fa2ab219e95b64ad012c73c0065827c5b4b6d8570ec68de32f8c38db64fbfa1f",
+      "size": 615
+    }
+  }
+}
