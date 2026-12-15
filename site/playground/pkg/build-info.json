@@ -3,9 +3,9 @@
   "package": "nexusq-wasm",
   "workspace_version": "4.2.0",
   "producer": {
-    "source_commit": "7646c9dd7876bc1396d87d8ae5fe6737525a21cc",
-    "workflow_run_id": "49636312017",
-    "artifact_id": "16925028185"
+    "source_commit": "eb9b1088e2d95cff63a3cf1f4228ac883af4caf2",
+    "workflow_run_id": "49640257511",
+    "artifact_id": "16926449699"
   },
   "binary_input_paths": [
     "Cargo.toml",
@@ -15,7 +15,7 @@
     "crates/nexusq-ml-kem",
     "crates/nexusq-wasm"
   ],
-  "binary_input_digest_sha256": "c94a19f6237f2c5e06698afe75d6aa02dc2227c6d64ad9e683503398e3efc026",
+  "binary_input_digest_sha256": "3879cc2553c993aa35fd3b491ceefae2f938e3a627b175fb0760fa55d682e394",
   "verification_files_excluded_from_digest": [
     "scripts/wasm-provenance.py",
     ".github/workflows/playground-wasm.yml",
@@ -26,7 +26,14 @@
     "rust": "1.88.0",
     "target": "wasm32-unknown-unknown",
     "wasm_pack": "0.13.1",
-    "wasm_bindgen": "0.2.129"
+    "wasm_bindgen": "0.2.129",
+    "wasm_opt": "124",
+    "wasm_opt_flags": [
+      "-Os",
+      "--enable-bulk-memory",
+      "--enable-nontrapping-float-to-int",
+      "--enable-mutable-globals"
+    ]
   },
   "build_flags": [
     "wasm-pack",
@@ -35,7 +42,6 @@
     "--target",
     "web",
     "--release",
-    "--no-opt",
     "--out-dir",
     "<output-dir>",
     "--out-name",
@@ -51,8 +57,8 @@
       "size": 21794
     },
     "nexusq_wasm_bg.wasm": {
-      "sha256": "9c3fa0cff78c34c9195e48f5b311ca544d57c10613d349ad9f1a0b1a1a718bf5",
-      "size": 298762
+      "sha256": "546a6e7fd4d78ba392a397dc1b7893b5f555fd43a23428e5aa1020171cc98789",
+      "size": 258404
     },
     "nexusq_wasm_bg.wasm.d.ts": {
       "sha256": "e73570273940372ee04347a4fcc34dd0983741fcb6914e3bdf03cdb428c0b3d7",
