@@ -41,6 +41,7 @@ cryptography was found. See [Inventory](../INVENTORY.md) and the
 nexusq vault create <path> [--label <label>] [--password-file <path>]
 nexusq vault status <path>
 nexusq vault attach-audit <vault> <audit-dir> [--password-file <path>]
+nexusq vault migrate <vault> --cipher <aes256gcm|chacha20poly1305> [--password-file <path>]
 ```
 
 ## Keys
@@ -51,11 +52,11 @@ nexusq key list <vault> [--password-file <path>]
 nexusq key info <vault> <key-id> [--password-file <path>]
 ```
 
-Current CLI algorithms are `ed25519`, `mlkem768`, `aes256gcm`, and `chacha20poly1305`.
-Vault `mlkem768` is ML-KEM-768 + X25519 hybrid key material, not plain
-ML-KEM-768. The CLI does not currently expose `mlkem1024`, `mldsa65`, or
-`slhdsa-shake128f` key generation, key rotation/revocation/destruction, or
-automatic data re-encryption.
+Current CLI algorithms are `ed25519`, `mlkem512`, `mlkem768`, `mlkem1024`, `mldsa44`, `mldsa65`, `mldsa87`, `slhdsa-shake128f`, `aes256gcm`, and `chacha20poly1305` — exactly the core `Algorithm::all()` set.
+Vault `mlkem512` is plain ML-KEM-512, while `mlkem768` and `mlkem1024` are
+ML-KEM + X25519 hybrid key material. `vault migrate` changes only vault
+storage encryption: it rewraps stored keys and re-encrypts the body without
+changing the password, KDF parameters, key algorithms, or metadata.
 
 Current purposes are `sign`, `encrypt`, `decrypt`, `key_agreement`, and `wrap`.
 Not every algorithm/purpose pair is valid.

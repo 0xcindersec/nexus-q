@@ -5,9 +5,9 @@
 > **Scope:** On-disk formats, atomicity, recovery, versioning and migration
 >
 > **Implementation boundary:** the versioning and migration procedures in this
-> document are design requirements for format evolution. They do not imply a
-> general automatic data re-encryption, rewrapping, or vault algorithm
-> migration tool in the current release. See the
+> document are design requirements for format evolution. Vault storage-cipher
+> migration is implemented as described below; it is not a general key-
+> algorithm migration tool. See the
 > [Migration Guide](user/MIGRATION.md) for what operators can do today.
 
 ---
@@ -886,3 +886,29 @@ Resolved in Fase 4 (Vault), Fase 10 (Storage).
 ---
 
 *End of document.*
+
+
+## Vault cipher format v2 and migration
+
+Vault format v1 has no cipher field and implicitly uses AES-256-GCM for both
+the encrypted body and wrapped key records. Format v2 stores an explicit
+`cipher` (`aes256gcm` or `chacha20poly1305`) in the authenticated header;
+unknown versions and v2 headers without a cipher are rejected. New vaults are
+written as v2 with AES-256-GCM by default, and v1 vaults continue to open
+without manual modification.
+
+`Session::migrate_cipher` / `nexusq vault migrate <path> --cipher <cipher>`
+unlocks the vault, unwraps every non-hardware key record with the source
+cipher, rewraps it with the destination cipher using fresh nonces,
+re-encrypts the complete body with the destination cipher and the complete
+v2 header as AAD, records a `MigrationPerformed` audit event naming both
+ciphers, and publishes through the atomic replace path. Hardware handles are
+unchanged. Password, KDF parameters, key IDs/algorithms/public keys,
+identities, policies, statuses, and metadata are preserved; keys are not
+regenerated. A failure before publication leaves the original file intact.
+Requesting the current cipher on a v2 vault is a no-op; on a v1 vault it
+upgrades the file to explicit v2 AES-256-GCM.
+
+Backup bundles remain AES-256-GCM internally. New backup headers record the
+source vault cipher so restore recreates that cipher; older backups without
+the field restore as AES-256-GCM.

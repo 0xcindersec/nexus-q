@@ -10,14 +10,14 @@ The workflow pins `cargo-audit` to **0.23.0** and uses the RustSec Advisory Data
 
 ## Advisory exceptions
 
-The policy currently retains one narrowly scoped exception: `RUSTSEC-2023-0071`, documented in [ADR 0005](../adr/0005-rustsec-2023-0071-rsa-advisory.md). It is not considered fixed. `.cargo/audit.toml` contains the tool's ignore list, and `.cargo/audit-exceptions.toml` contains the owner, rationale, and expiry metadata for every allowed exception. The workflow runs `.github/scripts/check-cargo-audit-exceptions.py` before auditing and fails if:
+The policy currently retains no advisory exceptions. The former `RUSTSEC-2023-0071` exception was removed on 2026-12-16 after `cms 0.3.0-rc.2` moved the transitive `rsa` dependency to 0.10.0, the first release RustSec lists as patched (`>= 0.10.0`); see the reassessment in [ADR 0005](../adr/0005-rustsec-2023-0071-rsa-advisory.md). `.cargo/audit.toml` contains the tool's ignore list, and `.cargo/audit-exceptions.toml` contains the owner, rationale, and expiry metadata for every allowed exception. The workflow runs `.github/scripts/check-cargo-audit-exceptions.py` before auditing and fails if:
 
 - an ignored advisory has no matching metadata (or metadata has no corresponding ignore entry);
 - an advisory is listed more than once;
 - an exception omits its owner, rationale, or expiry date; or
 - the expiry date is today or in the past.
 
-An exception must be proposed in a reviewed PR and include the exact RustSec ID, a responsible owner, a concrete impact/risk rationale, and an expiry date in `YYYY-MM-DD` format. Keep the exception narrow and temporary; prefer upgrading or removing the affected dependency. The current `RUSTSEC-2023-0071` exception is owned by `lecodev-26` and expires on 2026-12-16; its technical rationale and reassessment triggers remain in ADR 0005. The owner must remove or explicitly renew the exception through a reviewed change before expiry. CI automatically rejects it at expiry. Never add an advisory ID to the ignore list without its matching metadata.
+An exception must be proposed in a reviewed PR and include the exact RustSec ID, a responsible owner, a concrete impact/risk rationale, and an expiry date in `YYYY-MM-DD` format. Keep the exception narrow and temporary; prefer upgrading or removing the affected dependency. The owner must remove or explicitly renew any exception through a reviewed change before expiry. CI automatically rejects it at expiry. Never add an advisory ID to the ignore list without its matching metadata.
 
 ## Negative policy check
 

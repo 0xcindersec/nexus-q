@@ -32,14 +32,20 @@ pub enum Category {
 /// A cryptographic algorithm supported by NEXUS-Q.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Algorithm {
-    /// ML-KEM-768 (FIPS 203). Post-quantum key encapsulation.
+    /// ML-KEM-512 (FIPS 203), plain (not hybrid). Post-quantum key encapsulation.
+    MlKem512,
+    /// ML-KEM-768 + X25519 hybrid. Post-quantum key encapsulation.
     MlKem768,
-    /// ML-KEM-1024 (FIPS 203). Post-quantum key encapsulation.
+    /// ML-KEM-1024 + X25519 hybrid. Post-quantum key encapsulation.
     MlKem1024,
     /// Ed25519 (RFC 8032). Digital signatures.
     Ed25519,
+    /// ML-DSA-44 (FIPS 204). Post-quantum digital signatures.
+    MlDsa44,
     /// ML-DSA-65 (FIPS 204). Post-quantum digital signatures.
     MlDsa65,
+    /// ML-DSA-87 (FIPS 204). Post-quantum digital signatures.
+    MlDsa87,
     /// SLH-DSA-SHAKE-128f (FIPS 205). Hash-based post-quantum signatures.
     SlhDsaShake128f,
     /// AES-256-GCM (NIST SP 800-38D). Authenticated encryption.
@@ -57,10 +63,13 @@ impl Algorithm {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::MlKem512 => "mlkem512",
             Self::MlKem768 => "mlkem768",
             Self::MlKem1024 => "mlkem1024",
             Self::Ed25519 => "ed25519",
+            Self::MlDsa44 => "mldsa44",
             Self::MlDsa65 => "mldsa65",
+            Self::MlDsa87 => "mldsa87",
             Self::SlhDsaShake128f => "slhdsa-shake128f",
             Self::Aes256Gcm => "aes256gcm",
             Self::ChaCha20Poly1305 => "chacha20poly1305",
@@ -71,8 +80,12 @@ impl Algorithm {
     #[must_use]
     pub const fn category(self) -> Category {
         match self {
-            Self::MlKem768 | Self::MlKem1024 => Category::Kem,
-            Self::Ed25519 | Self::MlDsa65 | Self::SlhDsaShake128f => Category::Signature,
+            Self::MlKem512 | Self::MlKem768 | Self::MlKem1024 => Category::Kem,
+            Self::Ed25519
+            | Self::MlDsa44
+            | Self::MlDsa65
+            | Self::MlDsa87
+            | Self::SlhDsaShake128f => Category::Signature,
             Self::Aes256Gcm | Self::ChaCha20Poly1305 => Category::Aead,
         }
     }
@@ -82,10 +95,13 @@ impl Algorithm {
     #[must_use]
     pub const fn public_key_len(self) -> Option<usize> {
         match self {
+            Self::MlKem512 => Some(crate::crypto::kem::ml_kem_512::PUBLIC_KEY_LEN),
             Self::MlKem768 => Some(1184 + 32),
             Self::MlKem1024 => Some(1568 + 32),
             Self::Ed25519 => Some(32),
+            Self::MlDsa44 => Some(crate::crypto::pq_sign::ML_DSA_44_PUBLIC_KEY_LEN),
             Self::MlDsa65 => Some(crate::crypto::pq_sign::ML_DSA_65_PUBLIC_KEY_LEN),
+            Self::MlDsa87 => Some(crate::crypto::pq_sign::ML_DSA_87_PUBLIC_KEY_LEN),
             Self::SlhDsaShake128f => {
                 Some(crate::crypto::pq_sign::SLH_DSA_SHAKE_128F_PUBLIC_KEY_LEN)
             }
@@ -97,9 +113,12 @@ impl Algorithm {
     #[must_use]
     pub const fn secret_key_len(self) -> Option<usize> {
         match self {
+            Self::MlKem512 => Some(crate::crypto::kem::ml_kem_512::SECRET_KEY_LEN),
             Self::MlKem768 | Self::MlKem1024 => Some(96),
             Self::Ed25519 => Some(32),
+            Self::MlDsa44 => Some(crate::crypto::pq_sign::ML_DSA_44_SECRET_KEY_LEN),
             Self::MlDsa65 => Some(crate::crypto::pq_sign::ML_DSA_65_SECRET_KEY_LEN),
+            Self::MlDsa87 => Some(crate::crypto::pq_sign::ML_DSA_87_SECRET_KEY_LEN),
             Self::SlhDsaShake128f => {
                 Some(crate::crypto::pq_sign::SLH_DSA_SHAKE_128F_SECRET_KEY_LEN)
             }
@@ -115,8 +134,12 @@ impl Algorithm {
     #[must_use]
     pub const fn allowed_purposes(self) -> &'static [Purpose] {
         match self {
-            Self::MlKem768 | Self::MlKem1024 => &[Purpose::KeyAgreement],
-            Self::Ed25519 | Self::MlDsa65 | Self::SlhDsaShake128f => &[Purpose::Sign],
+            Self::MlKem512 | Self::MlKem768 | Self::MlKem1024 => &[Purpose::KeyAgreement],
+            Self::Ed25519
+            | Self::MlDsa44
+            | Self::MlDsa65
+            | Self::MlDsa87
+            | Self::SlhDsaShake128f => &[Purpose::Sign],
             Self::Aes256Gcm => &[Purpose::Encrypt, Purpose::Decrypt, Purpose::Wrap],
             Self::ChaCha20Poly1305 => &[Purpose::Encrypt, Purpose::Decrypt],
         }
@@ -126,10 +149,13 @@ impl Algorithm {
     #[must_use]
     pub const fn all() -> &'static [Algorithm] {
         &[
+            Algorithm::MlKem512,
             Algorithm::MlKem768,
             Algorithm::MlKem1024,
             Algorithm::Ed25519,
+            Algorithm::MlDsa44,
             Algorithm::MlDsa65,
+            Algorithm::MlDsa87,
             Algorithm::SlhDsaShake128f,
             Algorithm::Aes256Gcm,
             Algorithm::ChaCha20Poly1305,
@@ -181,6 +207,20 @@ pub enum AlgorithmError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_parameter_sets_have_canonical_ids_and_lengths() {
+        assert_eq!(Algorithm::MlKem512.as_str(), "mlkem512");
+        assert_eq!(Algorithm::MlKem512.public_key_len(), Some(800));
+        assert_eq!(Algorithm::MlKem512.secret_key_len(), Some(64));
+        assert_eq!(Algorithm::MlDsa44.as_str(), "mldsa44");
+        assert_eq!(Algorithm::MlDsa44.public_key_len(), Some(1312));
+        assert_eq!(Algorithm::MlDsa44.secret_key_len(), Some(32));
+        assert_eq!(Algorithm::MlDsa87.as_str(), "mldsa87");
+        assert_eq!(Algorithm::MlDsa87.public_key_len(), Some(2592));
+        assert_eq!(Algorithm::MlDsa87.secret_key_len(), Some(32));
+        assert_eq!(Algorithm::all().len(), 10);
+    }
 
     #[test]
     fn roundtrip_display_and_parse_for_every_algorithm() {

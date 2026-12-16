@@ -445,14 +445,15 @@ in the context.
 
 ## 7. Algorithm versioning
 
-Current vault algorithm identifiers are explicit strings such as `mlkem768`,
-`mlkem1024`, `ed25519`, `mldsa65`, `slhdsa-shake128f`, `aes256gcm`, and
-`chacha20poly1305`. They are stored in key metadata and validated fail-closed.
+Current vault algorithm identifiers are `ed25519`, `mlkem512`, `mlkem768`, `mlkem1024`, `mldsa44`, `mldsa65`, `mldsa87`, `slhdsa-shake128f`, `aes256gcm`, and `chacha20poly1305`. They are stored in key metadata and validated fail-closed.
 Envelope and credential formats carry their own version and algorithm fields.
 Do not invent `@v1`-style identifiers for the current vault format.
 
+Vault `mlkem512` is plain FIPS 203 ML-KEM-512: it has no X25519 component and
+is not a hybrid substitute or default where hybrid protection is required.
 Vault `mlkem768` and `mlkem1024` denote hybrid ML-KEM + X25519 keys, not plain
-ML-KEM keys.
+ML-KEM keys. The optional native backend covers only ML-KEM-768/1024 and
+ML-DSA-65; ML-KEM-512 and ML-DSA-44/87 always use the RustCrypto path.
 
 When a new version of an algorithm is standardized (e.g., ML-KEM-1024
 becomes the default), we add a **new identifier**; we never change the

@@ -58,15 +58,16 @@ mean every client, registry package, SDK, or deployment topology supports it.
 | TLS certificate authentication | **Partial** | Leaf certificates must be classical: Ed25519, ECDSA P-256/P-384, or RSA-2048+. ML-DSA TLS certificates are rejected. |
 | Pure ML-KEM TLS | **Not available** | No pure ML-KEM TLS group is offered by the server or proxy. |
 | Vault hybrid KEM keys | **Available** | Core `Algorithm::MlKem768` and `MlKem1024` are hybrid keys with X25519, despite their short identifiers. |
-| Plain ML-KEM primitives | **Available at library level** | `nexusq-ml-kem` exposes ML-KEM-512/768/1024; core also exposes plain ML-KEM-768. This is not a vault or TLS PQC-only mode. |
-| ML-DSA and SLH-DSA primitives | **Available at library level** | `nexusq-ml-dsa` exposes ML-DSA-44/65/87. The vault algorithm enum exposes ML-DSA-65 and SLH-DSA-SHAKE-128f. |
+| Plain ML-KEM | **Available** | Vault `mlkem512` is plain ML-KEM-512 (no X25519, not a hybrid substitute); `nexusq-ml-kem` exposes ML-KEM-512/768/1024 and core plain ML-KEM-768. No pure ML-KEM TLS mode. |
+| ML-DSA and SLH-DSA | **Available** | Vault and CLI expose ML-DSA-44/65/87 and SLH-DSA-SHAKE-128f; `nexusq-ml-dsa` exposes ML-DSA-44/65/87. |
 | Identity signing | **Partial** | `identity_sign` remains Ed25519. New identities also receive an ML-DSA-65 credential-signing key. |
 | Credentials | **Available** | New credentials are signed with ML-DSA-65; legacy Ed25519 credentials remain verifiable. |
 | General dual-sign / dual-verify | **Not available** | Applications must design and enforce their own two-signature format and acceptance policy if they need one. |
-| Data encryption | **Partial** | Vault data encryption uses AES-256-GCM or ChaCha20-Poly1305. A lower-level public-key envelope uses hybrid ML-KEM-768 + X25519. |
-| Automatic data re-encryption or rewrapping | **Not available** | There is no general migration command or API that rewrites existing envelopes to a new algorithm. |
+| Data encryption | **Partial** | Vault file encryption is AES-256-GCM (default) or ChaCha20-Poly1305; data encryption uses an active AEAD key. A lower-level public-key envelope uses hybrid ML-KEM-768 + X25519. |
+| Vault cipher migration | **Available** | `nexusq vault migrate <vault> --cipher aes256gcm\|chacha20poly1305` re-encrypts the vault file and rewraps stored key material between AES-256-GCM and ChaCha20-Poly1305 (format v2; v1 vaults open as AES). |
+| Automatic external data re-encryption or rewrapping | **Not available** | No general tool rewrites existing envelopes, files, or external data to a new algorithm; that remains application-controlled (see manual pattern). |
 | Key rotation | **Available, same algorithm** | Rotation replaces a key with the same algorithm and purpose. It is not algorithm migration. |
-| CLI key generation | **Partial** | CLI algorithms are `ed25519`, `mlkem768`, `aes256gcm`, and `chacha20poly1305`. |
+| CLI key generation | **Available** | CLI algorithms are `ed25519`, `mlkem512`, `mlkem768`, `mlkem1024`, `mldsa44`, `mldsa65`, `mldsa87`, `slhdsa-shake128f`, `aes256gcm`, and `chacha20poly1305`. |
 | X.509 ML-DSA / SLH-DSA issuance | **Available as libraries** | Internal PKI building blocks, not a public WebPKI service. |
 | Composite ML-DSA-65 + Ed25519 certificates | **Experimental** | Feature-gated in `nexusq-x509`; verify exact profile interoperability before use. |
 | Enrollment, OCSP/CRL, TSA, HSM | **Partial / library-level** | Host applications must provide listeners, durable state, policy, and operational controls where documented. |
@@ -89,9 +90,11 @@ Use this order unless your threat model gives a documented reason to change it:
 4. **Migrate signatures and trust anchors.** Introduce ML-DSA credentials or an
    internal PKI, dual-verify during transition, and re-sign or timestamp
    long-lived artifacts before classical signatures become untrusted.
-5. **Migrate stored data deliberately.** Create new keys, re-encrypt or rewrap
-   under application control, verify, retain old keys for historical access,
-   and destroy them only after copies and backups are accounted for.
+5. **Migrate stored data deliberately.** For the vault file itself, use
+   `nexusq vault migrate` to switch its internal cipher. For external data,
+   create new keys and re-encrypt or rewrap under application control,
+   verify, retain old keys for historical access, and destroy them only
+   after copies and backups are accounted for.
 6. **Move to PQC-only only when every dependency is ready.** Clients,
    certificates, protocol profiles, APIs, policy, monitoring, and rollback must
    all support the target state.
@@ -453,10 +456,27 @@ nexusq key generate ./vault.nqv \
   --activate
 ```
 
-Despite the identifier, vault `mlkem768` is **ML-KEM-768 + X25519**, not plain
-ML-KEM-768. Core `Algorithm::MlKem1024` is likewise ML-KEM-1024 + X25519 using
-a NEXUS-Q-specific hybrid construction. The CLI does not currently expose
-`mlkem1024`, `mldsa65`, or `slhdsa-shake128f` key generation.
+Vault `mlkem512` is plain ML-KEM-512 and must not be treated as a hybrid
+substitute. Despite the identifier, vault `mlkem768` is **ML-KEM-768 +
+X25519**, not plain ML-KEM-768. Core `Algorithm::MlKem1024` is likewise
+ML-KEM-1024 + X25519 using
+a NEXUS-Q-specific hybrid construction. The CLI exposes all ten vault
+algorithms for key generation: `ed25519`, `mlkem512`, `mlkem768`,
+`mlkem1024`, `mldsa44`, `mldsa65`, `mldsa87`, `slhdsa-shake128f`,
+`aes256gcm`, and `chacha20poly1305`.
+
+To migrate the vault file's own storage cipher (not the keys inside it, and
+not external data), use:
+
+```sh
+nexusq vault migrate ./vault.nqv --cipher chacha20poly1305
+nexusq vault migrate ./vault.nqv --cipher aes256gcm
+```
+
+This rewraps stored key material and re-encrypts the vault body under the
+destination cipher, preserving keys, identities, policies, and metadata.
+Format v1 vaults are read as AES-256-GCM; migrated and new vaults use
+explicit-cipher format v2.
 
 Vault data encryption uses an active AEAD key:
 
@@ -478,11 +498,13 @@ remain exposed—not about replacing AES-256 or ChaCha20-Poly1305 with a KEM.
 A lower-level Rust envelope can encrypt to a hybrid ML-KEM-768 + X25519 public
 key. That path is not exposed as a general CLI/server bulk-migration workflow.
 
-### Manual migration pattern
+### Manual migration pattern (external data and envelopes)
 
-There is **no automatic data-migration tool** in the current release. If an
-application migrates stored data, it must implement and test the procedure
-itself:
+This pattern is for external data and envelopes. It does **not** apply to
+the vault file's internal cipher, which `nexusq vault migrate` handles
+automatically. There is **no general automatic tool** for migrating
+external envelopes, files, or application data; if an application migrates
+such data, it must implement and test the procedure itself:
 
 1. Inventory ciphertexts, wrapped keys, backups, replicas, exports, and
    archives. Include data whose keys are classical or whose key wrapping is
@@ -565,12 +587,12 @@ fits the operation:
 
 Algorithm availability differs by layer:
 
-- Vault enum: hybrid ML-KEM-768, hybrid ML-KEM-1024, Ed25519, ML-DSA-65,
-  SLH-DSA-SHAKE-128f, AES-256-GCM, ChaCha20-Poly1305.
+- Vault enum: plain ML-KEM-512, hybrid ML-KEM-768, hybrid ML-KEM-1024,
+  Ed25519, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHAKE-128f,
+  AES-256-GCM, ChaCha20-Poly1305.
 - `nexusq-ml-kem`: ML-KEM-512, ML-KEM-768, ML-KEM-1024.
 - `nexusq-ml-dsa`: ML-DSA-44, ML-DSA-65, ML-DSA-87.
-- CLI: only `ed25519`, `mlkem768`, `aes256gcm`, and `chacha20poly1305` for
-  key generation.
+- CLI: every vault algorithm above for key generation.
 - HTTP server: key creation accepts the core algorithm identifiers, but
   signing remains identity-based Ed25519 and data encryption remains AEAD
   envelope encryption.
@@ -731,8 +753,10 @@ Rollback is a security decision, not only an availability decision.
       accepted.
 - [ ] Historical verification and decryption keys remain available under
       restricted control.
-- [ ] No automatic migration or PQC-only capability is claimed without an
-      implemented path.
+- [ ] Vault-internal cipher migration (`nexusq vault migrate`) is not
+      confused with external envelope/data migration, which remains
+      application responsibility; no PQC-only capability is claimed without
+      an implemented path.
 
 ### PKI checklist
 

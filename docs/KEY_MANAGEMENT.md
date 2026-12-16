@@ -215,10 +215,10 @@ rejected.
 
 | Purpose         | Allowed algorithms |
 |-----------------|--------------------|
-| SIGN            | ML-DSA-65, SLH-DSA-SHAKE-128f, Ed25519 (legacy) |
+| SIGN            | ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHAKE-128f, Ed25519 (legacy) |
 | ENCRYPT         | AES-256-GCM, ChaCha20-Poly1305 |
 | DECRYPT         | AES-256-GCM, ChaCha20-Poly1305 |
-| KEY_AGREEMENT   | ML-KEM-768 (+X25519 hybrid), ML-KEM-1024 |
+| KEY_AGREEMENT   | Plain ML-KEM-512, ML-KEM-768 (+X25519 hybrid), ML-KEM-1024 (+X25519 hybrid) |
 | WRAP            | AES-256-GCM (key wrap mode) |
 
 A key created for one purpose **cannot** be used for another. The vault

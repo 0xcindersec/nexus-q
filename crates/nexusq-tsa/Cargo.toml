@@ -12,7 +12,7 @@ repository.workspace = true
 description = "RFC 3161 timestamp authority with ML-DSA post-quantum signatures"
 
 [dependencies]
-cms = { version = "0.3.0-rc.0", features = ["builder"] }
+cms = { version = "0.3.0-rc.2", features = ["builder"] }
 const-oid = { version = "0.10", features = ["db"] }
 der = { version = "0.8", features = ["std", "pem"] }
 ml-dsa = { package = "nexusq-ml-dsa", path = "../nexusq-ml-dsa", version = "4.2.0", features = ["pkcs8", "getrandom", "zeroize", "nexusq-kernels"] }

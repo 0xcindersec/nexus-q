@@ -2,12 +2,9 @@
 
 [advisories]
 version = 2
-# No upstream fix exists yet. RUSTSEC-2023-0071 concerns RSA private-key
-# decryption timing; Nexus-Q uses cms only for ContentInfo parsing and ML-DSA
-# SignedData construction, not RSA private-key decryption. Revisit on CMS/RSA updates.
-ignore = [
-    { id = "RUSTSEC-2023-0071", reason = "See docs/adr/0005-rustsec-2023-0071-rsa-advisory.md: transitive CMS builder dependency; current documented paths do not perform RSA private-key decryption; reassess on dependency or code-path changes." },
-]
+# No advisory exceptions: RUSTSEC-2023-0071 was removed on 2026-12-16 after
+# cms 0.3.0-rc.2 moved rsa to the patched 0.10.0 release (see ADR 0005).
+ignore = []
 
 [licenses]
 version = 2

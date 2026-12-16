@@ -150,10 +150,16 @@ fn info(args: KeyInfoArgs, global: &GlobalOptions) -> Result<(), CliError> {
     Ok(())
 }
 
-fn to_algorithm(arg: AlgorithmArg) -> Algorithm {
+pub(crate) fn to_algorithm(arg: AlgorithmArg) -> Algorithm {
     match arg {
         AlgorithmArg::Ed25519 => Algorithm::Ed25519,
+        AlgorithmArg::MlKem512 => Algorithm::MlKem512,
         AlgorithmArg::MlKem768 => Algorithm::MlKem768,
+        AlgorithmArg::MlKem1024 => Algorithm::MlKem1024,
+        AlgorithmArg::MlDsa44 => Algorithm::MlDsa44,
+        AlgorithmArg::MlDsa65 => Algorithm::MlDsa65,
+        AlgorithmArg::MlDsa87 => Algorithm::MlDsa87,
+        AlgorithmArg::SlhDsaShake128f => Algorithm::SlhDsaShake128f,
         AlgorithmArg::Aes256Gcm => Algorithm::Aes256Gcm,
         AlgorithmArg::ChaCha20Poly1305 => Algorithm::ChaCha20Poly1305,
     }
@@ -166,5 +172,23 @@ fn to_purpose(arg: PurposeArg) -> Purpose {
         PurposeArg::Decrypt => Purpose::Decrypt,
         PurposeArg::KeyAgreement => Purpose::KeyAgreement,
         PurposeArg::Wrap => Purpose::Wrap,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::ValueEnum as _;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn cli_algorithms_match_core_all() {
+        let cli: BTreeSet<&str> = AlgorithmArg::value_variants()
+            .iter()
+            .map(|arg| to_algorithm(*arg).as_str())
+            .collect();
+        let core: BTreeSet<&str> = Algorithm::all().iter().map(|alg| alg.as_str()).collect();
+        assert_eq!(cli, core);
+        assert_eq!(cli.len(), Algorithm::all().len());
     }
 }

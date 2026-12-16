@@ -88,8 +88,8 @@ pub mod prelude {
     pub use crate::storage::StorageError;
 
     pub use crate::vault::{
-        Algorithm, KeyId, KeyMetadata, KeyRecord, KeyStatus, Purpose, Session, Timestamp, Vault,
-        VaultError, WrappedKeyMaterial,
+        Algorithm, KeyId, KeyMetadata, KeyRecord, KeyStatus, MigrationReport, Purpose, Session,
+        Timestamp, Vault, VaultCipher, VaultError, WrappedKeyMaterial,
     };
 
     pub use crate::identity::{Credential, Identity, IdentityId, IdentityStatus};
