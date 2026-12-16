@@ -60,7 +60,7 @@ use crate::vault::operation::{
     OperationControl, OperationError, OperationPhase, OperationProgress,
 };
 use crate::vault::serde_helpers::{self, CborError};
-use crate::vault::{Session, Vault, VaultError};
+use crate::vault::{Session, Vault, VaultCipher, VaultError};
 
 /// File magic for the backup bundle format.
 pub const MAGIC: [u8; 4] = *b"NQB1";
@@ -106,6 +106,12 @@ pub struct BackupHeader {
 
     /// Verifier for the derived backup KEK.
     pub kek_verifier: [u8; KEK_VERIFIER_LEN],
+
+    /// Cipher of the source vault. Absent in older backups, which came
+    /// from AES-256-GCM vaults. The backup bundle itself remains
+    /// AES-256-GCM; this records what restore should recreate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_cipher: Option<VaultCipher>,
 }
 
 impl BackupHeader {
@@ -203,12 +209,12 @@ pub fn export(
     // Derive the backup KEK and build the header.
     let params = KdfParams::v1_default();
     let backup_kek = derive_backup_kek(backup_passphrase, &salt, &params)?;
-    let header = build_header(params, salt.to_vec(), backup_kek.as_ref())?;
+    let header = build_header(params, salt.to_vec(), backup_kek.as_ref(), session.cipher())?;
 
     // Re-wrap key records under the backup KEK before serializing. This
     // makes the backup self-contained: import can safely re-wrap them
     // again under the newly created vault KEK.
-    let backup_body = session.clone_body_rewrapped(backup_kek.as_ref())?;
+    let backup_body = session.clone_body_rewrapped(backup_kek.as_ref(), VaultCipher::Aes256Gcm)?;
     let body_bytes = Zeroizing::new(serde_helpers::to_vec(&backup_body)?);
     let header_bytes = serde_helpers::to_vec(&header)?;
 
@@ -250,9 +256,9 @@ pub fn export_controlled(
     control
         .check_cancelled()
         .map_err(OperationError::Cancelled)?;
-    let header = build_header(params, salt.to_vec(), backup_kek.as_ref())?;
+    let header = build_header(params, salt.to_vec(), backup_kek.as_ref(), session.cipher())?;
     let backup_body = session
-        .clone_body_rewrapped(backup_kek.as_ref())
+        .clone_body_rewrapped(backup_kek.as_ref(), VaultCipher::Aes256Gcm)
         .map_err(BackupError::from)?;
     let body_bytes =
         Zeroizing::new(serde_helpers::to_vec(&backup_body).map_err(BackupError::from)?);
@@ -412,8 +418,9 @@ pub fn import(
     let vault = Vault::create(new_vault_path, new_vault_password, None)?;
     let result = (|| {
         let mut session = vault.unlock(new_vault_password)?;
-        session.rewrap_body_from(&mut body, backup_kek.as_ref())?;
+        session.rewrap_body_from(&mut body, backup_kek.as_ref(), VaultCipher::Aes256Gcm)?;
         *session.body_mut()? = body;
+        session.migrate_cipher(header.source_cipher.unwrap_or_default())?;
         Ok(session.lock()?)
     })();
     if result.is_err() {
@@ -498,8 +505,9 @@ pub fn import_controlled(
     let result = (|| -> Result<Vault, BackupError> {
         let vault = Vault::open(new_vault_path)?;
         let mut session = vault.unlock(new_vault_password)?;
-        session.rewrap_body_from(&mut body, backup_kek.as_ref())?;
+        session.rewrap_body_from(&mut body, backup_kek.as_ref(), VaultCipher::Aes256Gcm)?;
         *session.body_mut()? = body;
+        session.migrate_cipher(header.source_cipher.unwrap_or_default())?;
         Ok(session.lock()?)
     })();
     match result {
@@ -522,7 +530,12 @@ pub fn import_controlled(
 // Header helpers
 // =============================================================================
 
-fn build_header(kdf: KdfParams, salt: Vec<u8>, kek: &[u8]) -> Result<BackupHeader, BackupError> {
+fn build_header(
+    kdf: KdfParams,
+    salt: Vec<u8>,
+    kek: &[u8],
+    source_cipher: VaultCipher,
+) -> Result<BackupHeader, BackupError> {
     if salt.len() != SALT_LEN {
         return Err(BackupError::Corrupt("invalid salt length"));
     }
@@ -534,6 +547,7 @@ fn build_header(kdf: KdfParams, salt: Vec<u8>, kek: &[u8]) -> Result<BackupHeade
         kdf,
         salt,
         kek_verifier: verifier,
+        source_cipher: Some(source_cipher),
     })
 }
 
@@ -978,5 +992,34 @@ mod tests {
         let vault = Vault::open(&new_vault_path).unwrap();
         let session = vault.unlock(b"new").unwrap();
         assert_eq!(session.body().metadata.vault_id, original_id);
+    }
+    #[test]
+    fn chacha_vault_backup_restore_preserves_cipher_and_keys() {
+        let dir = TempDir::new().unwrap();
+        let (vault_path, vault_pw) = create_vault_with_key(&dir, "chacha.nqv");
+        let backup_path = dir.path().join("chacha.nqb");
+        let restored_path = dir.path().join("chacha-restored.nqv");
+        let key_id;
+        {
+            let vault = Vault::open(&vault_path).unwrap();
+            let mut session = vault.unlock(&vault_pw).unwrap();
+            key_id = session.list_keys().next().unwrap().key_id().clone();
+            session
+                .migrate_cipher(VaultCipher::ChaCha20Poly1305)
+                .unwrap();
+            export(&session, &backup_path, b"backup-passphrase").unwrap();
+            session.lock().unwrap();
+        }
+        let restored = import(
+            &backup_path,
+            b"backup-passphrase",
+            &restored_path,
+            b"new-vault-password",
+        )
+        .unwrap();
+        assert_eq!(restored.cipher(), VaultCipher::ChaCha20Poly1305);
+        let session = restored.unlock(b"new-vault-password").unwrap();
+        assert_eq!(session.key_count(), 1);
+        assert!(session.find_key(&key_id).is_some());
     }
 }

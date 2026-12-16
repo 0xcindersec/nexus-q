@@ -66,7 +66,7 @@ mean every client, registry package, SDK, or deployment topology supports it.
 | Data encryption | **Partial** | Vault data encryption uses AES-256-GCM or ChaCha20-Poly1305. A lower-level public-key envelope uses hybrid ML-KEM-768 + X25519. |
 | Automatic data re-encryption or rewrapping | **Not available** | There is no general migration command or API that rewrites existing envelopes to a new algorithm. |
 | Key rotation | **Available, same algorithm** | Rotation replaces a key with the same algorithm and purpose. It is not algorithm migration. |
-| CLI key generation | **Partial** | CLI algorithms are `ed25519`, `mlkem768`, `aes256gcm`, and `chacha20poly1305`. |
+| CLI key generation | **Available** | CLI algorithms are `ed25519`, `mlkem512`, `mlkem768`, `mlkem1024`, `mldsa44`, `mldsa65`, `mldsa87`, `slhdsa-shake128f`, `aes256gcm`, and `chacha20poly1305`. |
 | X.509 ML-DSA / SLH-DSA issuance | **Available as libraries** | Internal PKI building blocks, not a public WebPKI service. |
 | Composite ML-DSA-65 + Ed25519 certificates | **Experimental** | Feature-gated in `nexusq-x509`; verify exact profile interoperability before use. |
 | Enrollment, OCSP/CRL, TSA, HSM | **Partial / library-level** | Host applications must provide listeners, durable state, policy, and operational controls where documented. |
@@ -453,8 +453,10 @@ nexusq key generate ./vault.nqv \
   --activate
 ```
 
-Despite the identifier, vault `mlkem768` is **ML-KEM-768 + X25519**, not plain
-ML-KEM-768. Core `Algorithm::MlKem1024` is likewise ML-KEM-1024 + X25519 using
+Vault `mlkem512` is plain ML-KEM-512 and must not be treated as a hybrid
+substitute. Despite the identifier, vault `mlkem768` is **ML-KEM-768 +
+X25519**, not plain ML-KEM-768. Core `Algorithm::MlKem1024` is likewise
+ML-KEM-1024 + X25519 using
 a NEXUS-Q-specific hybrid construction. The CLI does not currently expose
 `mlkem1024`, `mldsa65`, or `slhdsa-shake128f` key generation.
 
@@ -565,12 +567,12 @@ fits the operation:
 
 Algorithm availability differs by layer:
 
-- Vault enum: hybrid ML-KEM-768, hybrid ML-KEM-1024, Ed25519, ML-DSA-65,
-  SLH-DSA-SHAKE-128f, AES-256-GCM, ChaCha20-Poly1305.
+- Vault enum: plain ML-KEM-512, hybrid ML-KEM-768, hybrid ML-KEM-1024,
+  Ed25519, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHAKE-128f,
+  AES-256-GCM, ChaCha20-Poly1305.
 - `nexusq-ml-kem`: ML-KEM-512, ML-KEM-768, ML-KEM-1024.
 - `nexusq-ml-dsa`: ML-DSA-44, ML-DSA-65, ML-DSA-87.
-- CLI: only `ed25519`, `mlkem768`, `aes256gcm`, and `chacha20poly1305` for
-  key generation.
+- CLI: every vault algorithm above for key generation.
 - HTTP server: key creation accepts the core algorithm identifiers, but
   signing remains identity-based Ed25519 and data encryption remains AEAD
   envelope encryption.

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::crypto::aead::{self, AeadError, Algorithm as AeadAlgorithm};
+use crate::crypto::aead::{self, AeadError};
 use crate::crypto::kdf::{self, KdfError};
 use crate::crypto::random::{OsRandomSource, RandomError, RandomSource};
 
@@ -23,7 +23,7 @@ use super::body::{AuditKeyEpoch, CURRENT_SCHEMA_VERSION, VaultBody, VaultMetadat
 use std::cell::{Cell, RefCell};
 
 use super::envelope::{self, EnvelopeError};
-use super::header::{HeaderError, KdfParams, MAGIC, SALT_LEN, VaultHeader};
+use super::header::{HeaderError, KdfParams, MAGIC, SALT_LEN, VaultCipher, VaultHeader};
 use super::key_id::{KeyId, KeyIdError};
 use super::lifecycle::{DestructionConfirmation, LifecycleError, RevokeReason};
 use super::metadata::{KeyMetadata, Origin};
@@ -34,7 +34,7 @@ use super::serde_helpers::{self, CborError};
 use super::state::{StateTransitionError, VaultState};
 use super::status::KeyStatus;
 use super::timestamp::{Timestamp, TimestampError};
-use super::wrapping::{self, WrappingError, wrap};
+use super::wrapping::{self, WrappingError, wrap_with_cipher};
 use crate::crypto::sign::{self, SignError, Signature};
 use crate::identity::{
     Credential, CredentialError, Identity, IdentityId, IdentityMetadata, IdentityStatus,
@@ -212,6 +212,17 @@ pub enum VaultError {
 pub struct Vault {
     path: PathBuf,
     header: VaultHeader,
+}
+
+/// Result of a vault cipher migration request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MigrationReport {
+    /// Cipher before migration.
+    pub from: VaultCipher,
+    /// Cipher after migration.
+    pub to: VaultCipher,
+    /// Whether the file was rewritten (false only for a v2 no-op).
+    pub changed: bool,
 }
 
 /// An unlocked vault session.
@@ -431,6 +442,12 @@ impl Vault {
         &self.header
     }
 
+    /// Effective vault cipher (v1 means AES-256-GCM).
+    #[must_use]
+    pub fn cipher(&self) -> VaultCipher {
+        self.header.cipher()
+    }
+
     /// Returns the vault id, as stored in the (still encrypted) body.
     ///
     /// This is `None` for a freshly opened vault, because the id lives
@@ -461,7 +478,7 @@ impl Vault {
         let header_bytes = serde_helpers::to_vec(&header)?;
         let plaintext = Zeroizing::new(
             aead::decrypt(
-                AeadAlgorithm::Aes256Gcm,
+                header.cipher().to_aead(),
                 kek,
                 nonce,
                 &header_bytes,
@@ -479,15 +496,24 @@ impl Vault {
         body: &VaultBody,
         kek: &[u8; kdf::DERIVED_KEY_LEN],
     ) -> Result<(), VaultError> {
+        self.write_body_with_header(body, kek, &self.header)
+    }
+
+    fn write_body_with_header(
+        &self,
+        body: &VaultBody,
+        kek: &[u8; kdf::DERIVED_KEY_LEN],
+        header: &VaultHeader,
+    ) -> Result<(), VaultError> {
         let rng = OsRandomSource::new();
         let mut nonce = [0u8; BODY_NONCE_LEN];
         rng.fill_bytes(&mut nonce)?;
 
         let body_bytes = Zeroizing::new(serde_helpers::to_vec(body)?);
-        let header_bytes = serde_helpers::to_vec(&self.header)?;
+        let header_bytes = serde_helpers::to_vec(header)?;
 
         let ciphertext = aead::encrypt(
-            AeadAlgorithm::Aes256Gcm,
+            header.cipher().to_aead(),
             kek,
             &nonce,
             &header_bytes,
@@ -521,9 +547,25 @@ impl Session {
         Ok(&mut self.body)
     }
 
-    pub(crate) fn clone_body_rewrapped(&self, to_kek: &[u8]) -> Result<VaultBody, VaultError> {
+    /// Effective cipher protecting this vault.
+    #[must_use]
+    pub fn cipher(&self) -> VaultCipher {
+        self.vault.cipher()
+    }
+
+    pub(crate) fn clone_body_rewrapped(
+        &self,
+        to_kek: &[u8],
+        to_cipher: VaultCipher,
+    ) -> Result<VaultBody, VaultError> {
         let mut body = self.body.clone();
-        Self::rewrap_body_keys(&mut body, self.kek.as_ref(), to_kek)?;
+        Self::rewrap_body_keys(
+            &mut body,
+            self.kek.as_ref(),
+            self.cipher(),
+            to_kek,
+            to_cipher,
+        )?;
         Ok(body)
     }
 
@@ -531,14 +573,23 @@ impl Session {
         &self,
         body: &mut VaultBody,
         from_kek: &[u8],
+        from_cipher: VaultCipher,
     ) -> Result<(), VaultError> {
-        Self::rewrap_body_keys(body, from_kek, self.kek.as_ref())
+        Self::rewrap_body_keys(
+            body,
+            from_kek,
+            from_cipher,
+            self.kek.as_ref(),
+            self.cipher(),
+        )
     }
 
     fn rewrap_body_keys(
         body: &mut VaultBody,
         from_kek: &[u8],
+        from_cipher: VaultCipher,
         to_kek: &[u8],
+        to_cipher: VaultCipher,
     ) -> Result<(), VaultError> {
         for record in &mut body.keys {
             let is_hardware = matches!(&record.material, WrappedKeyMaterial::HardwareHandle(_));
@@ -546,8 +597,13 @@ impl Session {
                 continue;
             }
             let is_symmetric = matches!(&record.material, WrappedKeyMaterial::Symmetric(_));
-            let material = wrapping::unwrap(record.material.bytes(), from_kek, record.key_id())?;
-            let wrapped = wrap(&material, to_kek, record.key_id())?;
+            let material = wrapping::unwrap_with_cipher(
+                from_cipher,
+                record.material.bytes(),
+                from_kek,
+                record.key_id(),
+            )?;
+            let wrapped = wrap_with_cipher(to_cipher, &material, to_kek, record.key_id())?;
             record.material = if is_symmetric {
                 WrappedKeyMaterial::Symmetric(wrapped)
             } else {
@@ -594,7 +650,7 @@ impl Session {
         let (material, public_key_bytes) = generate_material(algorithm, &rng)?;
 
         // Wrap the material under the KEK, bound to the key id.
-        let wrapped = wrap(&material, self.kek.as_ref(), &key_id)?;
+        let wrapped = wrap_with_cipher(self.cipher(), &material, self.kek.as_ref(), &key_id)?;
 
         // Pick the WrappedKeyMaterial variant based on the algorithm's
         // category. Symmetric algorithms use Symmetric; the rest use
@@ -865,7 +921,8 @@ impl Session {
         }
 
         // Unwrap the seed, reconstruct the signing key, sign.
-        let seed_bytes = super::wrapping::unwrap(
+        let seed_bytes = super::wrapping::unwrap_with_cipher(
+            self.cipher(),
             record.material.bytes(),
             self.kek.as_ref(),
             &identity.signing_key,
@@ -1148,7 +1205,8 @@ impl Session {
         }
 
         // Unwrap the seed, rebuild the signing key, issue.
-        let seed_bytes = super::wrapping::unwrap(
+        let seed_bytes = super::wrapping::unwrap_with_cipher(
+            self.cipher(),
             record.material.bytes(),
             self.kek.as_ref(),
             credential_key_id,
@@ -1321,7 +1379,13 @@ impl Session {
             .find_key(key_id)
             .ok_or_else(|| LifecycleError::KeyNotFound(key_id.clone()))?;
 
-        let bytes = envelope::build_envelope(self.kek.as_ref(), record, plaintext, metadata)?;
+        let bytes = envelope::build_envelope_with_vault_cipher(
+            self.cipher(),
+            self.kek.as_ref(),
+            record,
+            plaintext,
+            metadata,
+        )?;
         self.log_event(key_id.as_str(), EventType::EnvelopeSealed)?;
         Ok(bytes)
     }
@@ -1341,7 +1405,12 @@ impl Session {
         self.check_policy(PolicyOperation::EnvelopeOpen, "envelope", None, None)?;
 
         let lookup = |id: &KeyId| self.body.find_key(id).cloned();
-        let plaintext = envelope::open_envelope(self.kek.as_ref(), envelope_bytes, lookup)?;
+        let plaintext = envelope::open_envelope_with_vault_cipher(
+            self.cipher(),
+            self.kek.as_ref(),
+            envelope_bytes,
+            lookup,
+        )?;
         self.log_event("envelope", EventType::EnvelopeOpened)?;
         Ok(plaintext)
     }
@@ -1380,8 +1449,13 @@ impl Session {
             .find_key(key_id)
             .ok_or_else(|| LifecycleError::KeyNotFound(key_id.clone()))?;
 
-        let path =
-            super::file_ops::encrypt_file_with_key(input, self.kek.as_ref(), record, metadata)?;
+        let path = super::file_ops::encrypt_file_with_key_and_cipher(
+            input,
+            self.cipher(),
+            self.kek.as_ref(),
+            record,
+            metadata,
+        )?;
         self.log_event(key_id.as_str(), EventType::EnvelopeSealed)?;
         Ok(path)
     }
@@ -1403,7 +1477,13 @@ impl Session {
         self.check_policy(PolicyOperation::EnvelopeOpen, "envelope-file", None, None)?;
 
         let lookup = |id: &KeyId| self.body.find_key(id).cloned();
-        super::file_ops::decrypt_file_with_key(input, output, self.kek.as_ref(), lookup)?;
+        super::file_ops::decrypt_file_with_key_and_cipher(
+            input,
+            output,
+            self.cipher(),
+            self.kek.as_ref(),
+            lookup,
+        )?;
         self.log_event("envelope-file", EventType::EnvelopeOpened)?;
         Ok(())
     }
@@ -1439,8 +1519,9 @@ impl Session {
             .find_key(key_id)
             .ok_or_else(|| VaultError::from(LifecycleError::KeyNotFound(key_id.clone())))?;
         progress(OperationProgress::phase(OperationPhase::Preparing));
-        let path = super::file_ops::encrypt_file_with_key_controlled(
+        let path = super::file_ops::encrypt_file_with_key_and_cipher_controlled(
             input,
+            self.cipher(),
             self.kek.as_ref(),
             record,
             metadata,
@@ -1471,9 +1552,10 @@ impl Session {
         self.check_policy(PolicyOperation::EnvelopeOpen, "envelope-file", None, None)?;
         progress(OperationProgress::phase(OperationPhase::Preparing));
         let lookup = |id: &KeyId| self.body.find_key(id).cloned();
-        super::file_ops::decrypt_file_with_key_controlled(
+        super::file_ops::decrypt_file_with_key_and_cipher_controlled(
             input,
             output,
+            self.cipher(),
             self.kek.as_ref(),
             lookup,
             control,
@@ -1955,12 +2037,23 @@ impl Session {
         event_type: EventType,
         outcome: EventOutcome,
     ) -> Result<(), VaultError> {
+        self.log_event_with_context(subject, event_type, outcome, Vec::new())
+    }
+
+    fn log_event_with_context(
+        &self,
+        subject: &str,
+        event_type: EventType,
+        outcome: EventOutcome,
+        context: Vec<u8>,
+    ) -> Result<(), VaultError> {
         let mut audit_ref = self.audit.borrow_mut();
         if let Some(log) = audit_ref.as_mut() {
             let spec = AuditEventSpec::new(event_type)
                 .with_actor("session")
                 .with_subject(subject)
-                .with_outcome(outcome);
+                .with_outcome(outcome)
+                .with_context(context);
             let now = Timestamp::now().map_err(|error| {
                 self.audit_failed.set(true);
                 VaultError::Timestamp(error)
@@ -2015,6 +2108,60 @@ impl Session {
         // Deny or no decision: record and refuse.
         self.log_event_with_outcome(subject, EventType::KeyAccessDenied, EventOutcome::Denied)?;
         Err(VaultError::PolicyDenied(decision))
+    }
+
+    /// Migrates vault storage encryption to `target` without changing the
+    /// password, KDF parameters, key algorithms, or any stored metadata.
+    ///
+    /// Every non-hardware wrapped key is unwrapped with the source cipher
+    /// and re-wrapped with the target cipher (fresh nonces), the complete
+    /// body is re-encrypted, and the v2 header explicitly records the target.
+    /// The new file is published through the existing atomic replace; on any
+    /// failure before publication the original file and session are intact.
+    /// Requesting the current cipher on a v2 vault is a no-op; on a v1 vault
+    /// it upgrades the header to explicit v2 AES-256-GCM.
+    pub fn migrate_cipher(&mut self, target: VaultCipher) -> Result<MigrationReport, VaultError> {
+        self.require_writes_allowed()?;
+        let from = self.cipher();
+        if from == target && self.vault.header.version == super::header::FORMAT_VERSION {
+            return Ok(MigrationReport {
+                from,
+                to: target,
+                changed: false,
+            });
+        }
+        // Work on a clone so a failure cannot corrupt the live session.
+        let mut body = self.body.clone();
+        Self::rewrap_body_keys(
+            &mut body,
+            self.kek.as_ref(),
+            from,
+            self.kek.as_ref(),
+            target,
+        )?;
+        let mut header = self.vault.header.clone();
+        header.version = super::header::FORMAT_VERSION;
+        header.cipher = Some(target);
+        // Audit before publication: an audit failure must refuse migration.
+        // Subject/context carry only the non-secret cipher identifiers.
+        self.log_event_with_context(
+            "vault",
+            EventType::MigrationPerformed,
+            EventOutcome::Success,
+            format!("{}->{}", from.as_str(), target.as_str()).into_bytes(),
+        )?;
+        if let Some(log) = self.audit.borrow().as_ref() {
+            body.audit_anchor = log.head_event_hash().map(ToOwned::to_owned);
+        }
+        self.vault
+            .write_body_with_header(&body, &self.kek, &header)?;
+        self.body = body;
+        self.vault.header = header;
+        Ok(MigrationReport {
+            from,
+            to: target,
+            changed: true,
+        })
     }
 
     /// Locks the session: persists the current body and returns the
@@ -2248,6 +2395,10 @@ fn generate_material<S: RandomSource>(
             let public = pair.verifying.to_bytes().to_vec();
             (secret, Some(public))
         }
+        Algorithm::MlKem512 => {
+            let (secret, public) = crate::crypto::kem::ml_kem_512::try_generate()?;
+            (secret, Some(public))
+        }
         Algorithm::MlKem768 => {
             let pair = crate::crypto::kem::hybrid::try_generate()?;
             let secret = pair.secret_key_bytes();
@@ -2260,8 +2411,16 @@ fn generate_material<S: RandomSource>(
             let public = pair.public_key_bytes();
             (secret, Some(public))
         }
+        Algorithm::MlDsa44 => {
+            let pair = crate::crypto::pq_sign::MlDsa44KeyPair::try_generate()?;
+            (pair.secret_key(), Some(pair.public_key()))
+        }
         Algorithm::MlDsa65 => {
             let pair = crate::crypto::pq_sign::MlDsa65KeyPair::try_generate()?;
+            (pair.secret_key(), Some(pair.public_key()))
+        }
+        Algorithm::MlDsa87 => {
+            let pair = crate::crypto::pq_sign::MlDsa87KeyPair::try_generate()?;
             (pair.secret_key(), Some(pair.public_key()))
         }
         Algorithm::SlhDsaShake128f => {
@@ -4505,5 +4664,195 @@ mod tests {
         let vault = Vault::open(&path).unwrap();
         let session = vault.unlock(b"pw").unwrap();
         assert_eq!(session.body().metadata.label.as_deref(), Some("run-2"));
+    }
+    #[test]
+    fn new_parameter_sets_generate_with_canonical_lengths() {
+        let dir = TempDir::new().unwrap();
+        let path = temp_path(&dir, "test.nqv");
+        Vault::create(&path, b"pw", None).unwrap();
+        let vault = Vault::open(&path).unwrap();
+        let mut session = vault.unlock(b"pw").unwrap();
+        for (algorithm, purpose, public_len, secret_len) in [
+            (Algorithm::MlKem512, Purpose::KeyAgreement, 800, 64),
+            (Algorithm::MlDsa44, Purpose::Sign, 1312, 32),
+            (Algorithm::MlDsa87, Purpose::Sign, 2592, 32),
+        ] {
+            let id = session.generate_key(algorithm, purpose).unwrap();
+            let record = session.find_key(&id).unwrap();
+            assert_eq!(record.public_key_bytes().unwrap().len(), public_len);
+            assert_eq!(record.material.len(), 12 + secret_len + 16);
+        }
+    }
+
+    #[test]
+    fn v1_vault_opens_and_migrates_both_directions_preserving_records() {
+        let dir = TempDir::new().unwrap();
+        let path = temp_path(&dir, "test.nqv");
+        let audit_dir = dir.path().join("audit");
+        fs::create_dir(&audit_dir).unwrap();
+        Vault::create(&path, b"pw", Some("migration".into())).unwrap();
+        let snapshot;
+        let identity_id;
+        {
+            let vault = Vault::open(&path).unwrap();
+            let mut session = vault.unlock(b"pw").unwrap();
+            session.enable_audit(&audit_dir).unwrap();
+            for (algorithm, purpose) in [
+                (Algorithm::MlKem512, Purpose::KeyAgreement),
+                (Algorithm::MlDsa44, Purpose::Sign),
+                (Algorithm::Aes256Gcm, Purpose::Encrypt),
+                (Algorithm::ChaCha20Poly1305, Purpose::Encrypt),
+            ] {
+                session.generate_key(algorithm, purpose).unwrap();
+            }
+            identity_id = session.create_identity("alice").unwrap();
+            let mut set = crate::policy::PolicySet::new();
+            set.add(
+                crate::policy::Policy::new("allow-sign", crate::policy::PolicyEffect::Allow)
+                    .for_operations(vec![crate::policy::PolicyOperation::Sign])
+                    .on(crate::policy::PolicyTarget::All),
+            );
+            session.set_policies(set).unwrap();
+            let rng = OsRandomSource::new();
+            let hardware_id = KeyId::generate(&rng, "ed25519").unwrap();
+            let mut hardware_metadata = session.list_keys().next().unwrap().metadata.clone();
+            hardware_metadata.key_id = hardware_id;
+            hardware_metadata.algorithm = Algorithm::Ed25519;
+            hardware_metadata.purpose = Purpose::Sign;
+            hardware_metadata.hardware_backed = true;
+            session
+                .body_mut()
+                .unwrap()
+                .keys
+                .push(super::record::KeyRecord::with_public_key(
+                    hardware_metadata,
+                    super::record::WrappedKeyMaterial::HardwareHandle(b"handle-1".to_vec()),
+                    vec![7_u8; 32],
+                ));
+            // Downgrade the on-disk representation to genuine v1: AES body,
+            // AES wrapping, no cipher field.
+            session.vault.header.version = 1;
+            session.vault.header.cipher = None;
+            snapshot = session
+                .list_keys()
+                .map(|r| {
+                    (
+                        r.key_id().clone(),
+                        r.algorithm(),
+                        r.status(),
+                        r.public_key_bytes().map(<[u8]>::to_vec),
+                        r.metadata.clone(),
+                        (r.material.kind() == "hardware_handle")
+                            .then(|| r.material.bytes().to_vec()),
+                    )
+                })
+                .collect::<Vec<_>>();
+            session.lock().unwrap();
+        }
+        let vault = Vault::open(&path).unwrap();
+        assert_eq!(vault.header().version, 1);
+        assert_eq!(vault.cipher(), VaultCipher::Aes256Gcm);
+        assert!(vault.unlock(b"wrong").is_err());
+        let mut session = vault.unlock(b"pw").unwrap();
+        let report = session
+            .migrate_cipher(VaultCipher::ChaCha20Poly1305)
+            .unwrap();
+        assert!(report.changed);
+        assert_eq!(session.vault.header().version, 2);
+        let events = session.audit_events().unwrap();
+        assert!(events.iter().any(|e| {
+            e.event_type == EventType::MigrationPerformed
+                && e.context == b"aes256gcm->chacha20poly1305"
+        }));
+        session.lock().unwrap();
+
+        let vault = Vault::open(&path).unwrap();
+        assert_eq!(vault.cipher(), VaultCipher::ChaCha20Poly1305);
+        let mut session = vault.unlock(b"pw").unwrap();
+        let after = session
+            .list_keys()
+            .map(|r| {
+                (
+                    r.key_id().clone(),
+                    r.algorithm(),
+                    r.status(),
+                    r.public_key_bytes().map(<[u8]>::to_vec),
+                    r.metadata.clone(),
+                    (r.material.kind() == "hardware_handle").then(|| r.material.bytes().to_vec()),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(after, snapshot);
+        assert!(session.find_identity(&identity_id).is_some());
+        assert_eq!(session.policies().unwrap().len(), 1);
+        assert_eq!(session.body().metadata.label.as_deref(), Some("migration"));
+        // Same-cipher v2 request is a no-op; reverse migration works.
+        assert!(
+            !session
+                .migrate_cipher(VaultCipher::ChaCha20Poly1305)
+                .unwrap()
+                .changed
+        );
+        assert!(
+            session
+                .migrate_cipher(VaultCipher::Aes256Gcm)
+                .unwrap()
+                .changed
+        );
+        session.lock().unwrap();
+        let vault = Vault::open(&path).unwrap();
+        assert_eq!(vault.cipher(), VaultCipher::Aes256Gcm);
+        assert!(vault.unlock(b"pw").is_ok());
+    }
+
+    #[test]
+    fn failed_migration_leaves_original_file_intact() {
+        let dir = TempDir::new().unwrap();
+        let path = temp_path(&dir, "test.nqv");
+        Vault::create(&path, b"pw", None).unwrap();
+        let vault = Vault::open(&path).unwrap();
+        let mut session = vault.unlock(b"pw").unwrap();
+        let id = session
+            .generate_key(Algorithm::Ed25519, Purpose::Sign)
+            .unwrap();
+        session.lock().unwrap();
+        let original = fs::read(&path).unwrap();
+        let vault = Vault::open(&path).unwrap();
+        let mut session = vault.unlock(b"pw").unwrap();
+        let record = session
+            .body_mut()
+            .unwrap()
+            .keys
+            .iter_mut()
+            .find(|r| r.key_id() == &id)
+            .unwrap();
+        let mut corrupted = record.material.bytes().to_vec();
+        corrupted[12] ^= 1;
+        record.material = super::record::WrappedKeyMaterial::Asymmetric(corrupted);
+        assert!(
+            session
+                .migrate_cipher(VaultCipher::ChaCha20Poly1305)
+                .is_err()
+        );
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(session.cipher(), VaultCipher::Aes256Gcm);
+    }
+
+    #[test]
+    fn tampered_chacha_body_is_rejected() {
+        let dir = TempDir::new().unwrap();
+        let path = temp_path(&dir, "test.nqv");
+        Vault::create(&path, b"pw", None).unwrap();
+        let vault = Vault::open(&path).unwrap();
+        let mut session = vault.unlock(b"pw").unwrap();
+        session
+            .migrate_cipher(VaultCipher::ChaCha20Poly1305)
+            .unwrap();
+        session.lock().unwrap();
+        let mut bytes = fs::read(&path).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 1;
+        fs::write(&path, bytes).unwrap();
+        assert!(Vault::open(&path).unwrap().unlock(b"pw").is_err());
     }
 }

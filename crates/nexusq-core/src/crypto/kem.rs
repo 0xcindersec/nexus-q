@@ -2,6 +2,8 @@
 //!
 //! Two constructions are exposed:
 //!
+//! - [`ml_kem_512`] — plain ML-KEM-512 (FIPS 203), RustCrypto even under
+//!   the experimental native backend (which only integrates 768/1024).
 //! - [`ml_kem_768`] — plain ML-KEM-768 (FIPS 203).
 //! - [`hybrid`] — ML-KEM-768 combined with X25519 using the X-Wing construction. This is the
 //!   default for NEXUS-Q, per `docs/CRYPTOGRAPHY.md` §4.5 and §5.3.
@@ -16,7 +18,6 @@ use ml_kem::ExpandedKeyEncoding as _;
 use ml_kem::FromSeed as _;
 #[cfg(not(feature = "native-backend"))]
 use ml_kem::kem::Kem;
-#[cfg(not(feature = "native-backend"))]
 use ml_kem::kem::{Decapsulate as _, Encapsulate as _};
 use ml_kem::{DecapsulationKey768, EncapsulationKey768, KeyExport, MlKem768};
 use sha3::digest::{ExtendableOutput, Update, XofReader};
@@ -65,6 +66,63 @@ pub enum KemError {
     /// Key generation failed in the selected cryptographic backend.
     #[error("KEM key generation failed")]
     KeyGenerationFailed,
+}
+
+/// Plain ML-KEM-512 (FIPS 203). This is **not** hybrid and has no X25519
+/// component; prefer [`hybrid`] where hybrid protection is required.
+pub mod ml_kem_512 {
+    use super::*;
+
+    /// Length in bytes of an ML-KEM-512 encapsulation key (public).
+    pub const PUBLIC_KEY_LEN: usize = 800;
+    /// Length in bytes of the canonical 64-byte decapsulation seed.
+    pub const SECRET_KEY_LEN: usize = 64;
+    /// Length in bytes of an ML-KEM-512 ciphertext.
+    pub const CIPHERTEXT_LEN: usize = 768;
+
+    /// Generates a fresh plain ML-KEM-512 key pair as
+    /// `(secret seed, public key)`.
+    pub fn try_generate() -> Result<(Zeroizing<Vec<u8>>, Vec<u8>), KemError> {
+        let mut seed = Zeroizing::new([0u8; SECRET_KEY_LEN]);
+        getrandom::fill(seed.as_mut()).map_err(|_| KemError::Randomness)?;
+        let public = public_key_from_secret_seed(&seed)?;
+        Ok((Zeroizing::new(seed.to_vec()), public))
+    }
+
+    /// Reconstructs the public key from the canonical secret seed.
+    pub fn public_key_from_secret_seed(seed: &[u8]) -> Result<Vec<u8>, KemError> {
+        let seed: [u8; SECRET_KEY_LEN] = seed.try_into().map_err(|_| KemError::InvalidSecretKey)?;
+        let secret = ml_kem::ml_kem_512::DecapsulationKey::from_seed(seed.into());
+        Ok(secret.encapsulation_key().to_bytes().to_vec())
+    }
+
+    /// Encapsulates a shared secret to a serialized public key.
+    pub fn encapsulate(
+        public_key: &[u8],
+    ) -> Result<(Vec<u8>, Zeroizing<[u8; SHARED_SECRET_LEN]>), KemError> {
+        let arr: [u8; PUBLIC_KEY_LEN] = public_key
+            .try_into()
+            .map_err(|_| KemError::InvalidPublicKey)?;
+        let key_arr: ml_kem::Key<ml_kem::ml_kem_512::EncapsulationKey> = arr.into();
+        let public = ml_kem::ml_kem_512::EncapsulationKey::new(&key_arr)
+            .map_err(|_| KemError::InvalidPublicKey)?;
+        let (ct, ss) = public.encapsulate();
+        Ok((ct.as_slice().to_vec(), Zeroizing::new(ss.into())))
+    }
+
+    /// Decapsulates with the canonical secret seed.
+    pub fn decapsulate(
+        seed: &[u8],
+        ciphertext: &[u8],
+    ) -> Result<Zeroizing<[u8; SHARED_SECRET_LEN]>, KemError> {
+        let seed: [u8; SECRET_KEY_LEN] = seed.try_into().map_err(|_| KemError::InvalidSecretKey)?;
+        let arr: [u8; CIPHERTEXT_LEN] = ciphertext
+            .try_into()
+            .map_err(|_| KemError::InvalidCiphertext)?;
+        let secret = ml_kem::ml_kem_512::DecapsulationKey::from_seed(seed.into());
+        let ct: ml_kem::ml_kem_512::Ciphertext = arr.into();
+        Ok(Zeroizing::new(secret.decapsulate(&ct).into()))
+    }
 }
 
 // =============================================================================
@@ -762,5 +820,19 @@ mod tests {
         let (ct, ss1) = hybrid::encapsulate(&pk).unwrap();
         let ss2 = hybrid::decapsulate(&bob, &ct).unwrap();
         assert_ne!(ss1.as_ref(), ss2.as_ref());
+    }
+    #[test]
+    fn ml_kem_512_plain_roundtrip_and_lengths() {
+        let (secret, public) = ml_kem_512::try_generate().unwrap();
+        assert_eq!(secret.len(), ml_kem_512::SECRET_KEY_LEN);
+        assert_eq!(public.len(), ml_kem_512::PUBLIC_KEY_LEN);
+        assert_eq!(
+            ml_kem_512::public_key_from_secret_seed(&secret).unwrap(),
+            public
+        );
+        let (ct, ss1) = ml_kem_512::encapsulate(&public).unwrap();
+        assert_eq!(ct.len(), ml_kem_512::CIPHERTEXT_LEN);
+        let ss2 = ml_kem_512::decapsulate(&secret, &ct).unwrap();
+        assert_eq!(*ss1, *ss2);
     }
 }

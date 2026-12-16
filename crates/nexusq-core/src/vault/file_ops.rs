@@ -35,6 +35,7 @@ use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
 use super::envelope::{self, EnvelopeError};
+use super::header::VaultCipher;
 use super::key_id::KeyId;
 use super::operation::{OperationControl, OperationError, OperationPhase, OperationProgress};
 use super::record::KeyRecord;
@@ -116,9 +117,26 @@ pub fn encrypt_file_with_key(
     key_record: &KeyRecord,
     metadata: Vec<u8>,
 ) -> Result<PathBuf, EnvelopeError> {
+    encrypt_file_with_key_and_cipher(input, VaultCipher::Aes256Gcm, kek, key_record, metadata)
+}
+
+/// Encrypts a file unwrapping the vault key with `vault_cipher`.
+pub fn encrypt_file_with_key_and_cipher(
+    input: impl AsRef<Path>,
+    vault_cipher: VaultCipher,
+    kek: &[u8],
+    key_record: &KeyRecord,
+    metadata: Vec<u8>,
+) -> Result<PathBuf, EnvelopeError> {
     let input = input.as_ref();
     let plaintext = Zeroizing::new(fs::read(input)?);
-    let envelope_bytes = envelope::build_envelope(kek, key_record, &plaintext, metadata)?;
+    let envelope_bytes = envelope::build_envelope_with_vault_cipher(
+        vault_cipher,
+        kek,
+        key_record,
+        &plaintext,
+        metadata,
+    )?;
     let output = encrypted_path_for(input);
     write_new_atomic(&output, &envelope_bytes)?;
     Ok(output)
@@ -142,8 +160,23 @@ pub fn decrypt_file_with_key<F>(
 where
     F: FnOnce(&KeyId) -> Option<KeyRecord>,
 {
+    decrypt_file_with_key_and_cipher(input, output, VaultCipher::Aes256Gcm, kek, lookup)
+}
+
+/// Decrypts a file unwrapping the vault key with `vault_cipher`.
+pub fn decrypt_file_with_key_and_cipher<F>(
+    input: impl AsRef<Path>,
+    output: impl AsRef<Path>,
+    vault_cipher: VaultCipher,
+    kek: &[u8],
+    lookup: F,
+) -> Result<(), EnvelopeError>
+where
+    F: FnOnce(&KeyId) -> Option<KeyRecord>,
+{
     let envelope_bytes = fs::read(input.as_ref())?;
-    let plaintext = envelope::open_envelope(kek, &envelope_bytes, lookup)?;
+    let plaintext =
+        envelope::open_envelope_with_vault_cipher(vault_cipher, kek, &envelope_bytes, lookup)?;
     write_zeroizing(output.as_ref(), &plaintext)?;
     Ok(())
 }
@@ -153,6 +186,27 @@ where
 /// output. The existing destination is never replaced.
 pub fn encrypt_file_with_key_controlled(
     input: impl AsRef<Path>,
+    kek: &[u8],
+    key_record: &KeyRecord,
+    metadata: Vec<u8>,
+    control: &OperationControl,
+    progress: &mut dyn FnMut(OperationProgress),
+) -> Result<PathBuf, OperationError<EnvelopeError>> {
+    encrypt_file_with_key_and_cipher_controlled(
+        input,
+        VaultCipher::Aes256Gcm,
+        kek,
+        key_record,
+        metadata,
+        control,
+        progress,
+    )
+}
+
+/// Controlled encrypt unwrapping the vault key with `vault_cipher`.
+pub fn encrypt_file_with_key_and_cipher_controlled(
+    input: impl AsRef<Path>,
+    vault_cipher: VaultCipher,
     kek: &[u8],
     key_record: &KeyRecord,
     metadata: Vec<u8>,
@@ -186,7 +240,13 @@ pub fn encrypt_file_with_key_controlled(
         .check_cancelled()
         .map_err(OperationError::Cancelled)?;
     progress(OperationProgress::phase(OperationPhase::Processing));
-    let envelope_bytes = envelope::build_envelope(kek, key_record, &plaintext, metadata)?;
+    let envelope_bytes = envelope::build_envelope_with_vault_cipher(
+        vault_cipher,
+        kek,
+        key_record,
+        &plaintext,
+        metadata,
+    )?;
     control
         .check_cancelled()
         .map_err(OperationError::Cancelled)?;
@@ -210,6 +270,30 @@ pub fn encrypt_file_with_key_controlled(
 pub fn decrypt_file_with_key_controlled<F>(
     input: impl AsRef<Path>,
     output: impl AsRef<Path>,
+    kek: &[u8],
+    lookup: F,
+    control: &OperationControl,
+    progress: &mut dyn FnMut(OperationProgress),
+) -> Result<(), OperationError<EnvelopeError>>
+where
+    F: FnOnce(&KeyId) -> Option<KeyRecord>,
+{
+    decrypt_file_with_key_and_cipher_controlled(
+        input,
+        output,
+        VaultCipher::Aes256Gcm,
+        kek,
+        lookup,
+        control,
+        progress,
+    )
+}
+
+/// Controlled decrypt unwrapping the vault key with `vault_cipher`.
+pub fn decrypt_file_with_key_and_cipher_controlled<F>(
+    input: impl AsRef<Path>,
+    output: impl AsRef<Path>,
+    vault_cipher: VaultCipher,
     kek: &[u8],
     lookup: F,
     control: &OperationControl,
@@ -245,7 +329,8 @@ where
         .check_cancelled()
         .map_err(OperationError::Cancelled)?;
     progress(OperationProgress::phase(OperationPhase::Processing));
-    let plaintext = envelope::open_envelope(kek, &envelope_bytes, lookup)?;
+    let plaintext =
+        envelope::open_envelope_with_vault_cipher(vault_cipher, kek, &envelope_bytes, lookup)?;
     control
         .check_cancelled()
         .map_err(OperationError::Cancelled)?;

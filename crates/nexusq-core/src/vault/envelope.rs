@@ -42,6 +42,7 @@ use crate::crypto::aead::{self, AeadError, Algorithm as AeadAlgorithm};
 use crate::crypto::kdf::DERIVED_KEY_LEN;
 use crate::crypto::random::{OsRandomSource, RandomError, RandomSource};
 
+use super::header::VaultCipher;
 use super::key_id::KeyId;
 use super::record::KeyRecord;
 use super::serde_helpers::{self, CborError};
@@ -275,6 +276,17 @@ pub fn build_envelope(
     plaintext: &[u8],
     metadata: Vec<u8>,
 ) -> Result<Vec<u8>, EnvelopeError> {
+    build_envelope_with_vault_cipher(VaultCipher::Aes256Gcm, kek, key_record, plaintext, metadata)
+}
+
+/// Builds an envelope unwrapping the vault key with `vault_cipher`.
+pub fn build_envelope_with_vault_cipher(
+    vault_cipher: VaultCipher,
+    kek: &[u8],
+    key_record: &KeyRecord,
+    plaintext: &[u8],
+    metadata: Vec<u8>,
+) -> Result<Vec<u8>, EnvelopeError> {
     let key_id = key_record.key_id().clone();
     let algorithm = key_record.algorithm();
 
@@ -328,7 +340,8 @@ pub fn build_envelope(
     // Wrap the DEK under the actual per-key secret, not the vault-wide KEK.
     // The vault KEK only protects the key record itself; key lifecycle
     // operations therefore have real cryptographic effect on envelopes.
-    let key_material = wrapping::unwrap(key_record.material.bytes(), kek, &key_id)?;
+    let key_material =
+        wrapping::unwrap_with_cipher(vault_cipher, key_record.material.bytes(), kek, &key_id)?;
     let wrapped_dek = wrapping::wrap(dek.as_ref(), key_material.as_ref(), &key_id)?;
 
     let envelope = Envelope {
@@ -354,6 +367,19 @@ pub fn build_envelope(
 /// key is in a state that cannot decrypt, or another error if
 /// unwrapping or decryption fails.
 pub fn open_envelope<F>(
+    kek: &[u8],
+    envelope_bytes: &[u8],
+    key_lookup: F,
+) -> Result<Zeroizing<Vec<u8>>, EnvelopeError>
+where
+    F: FnOnce(&KeyId) -> Option<KeyRecord>,
+{
+    open_envelope_with_vault_cipher(VaultCipher::Aes256Gcm, kek, envelope_bytes, key_lookup)
+}
+
+/// Opens an envelope unwrapping the vault key with `vault_cipher`.
+pub fn open_envelope_with_vault_cipher<F>(
+    vault_cipher: VaultCipher,
     kek: &[u8],
     envelope_bytes: &[u8],
     key_lookup: F,
@@ -387,7 +413,8 @@ where
     // Unwrap the per-key secret under the vault KEK, then use that key
     // to unwrap the envelope DEK. Destroying/revoking the key therefore
     // has the intended cryptographic effect.
-    let key_material = wrapping::unwrap(key_record.material.bytes(), kek, key_id)?;
+    let key_material =
+        wrapping::unwrap_with_cipher(vault_cipher, key_record.material.bytes(), kek, key_id)?;
     let dek = wrapping::unwrap(&envelope.wrapped_dek, key_material.as_ref(), key_id)?;
 
     // AAD for the payload is the CBOR encoding of the header as parsed.

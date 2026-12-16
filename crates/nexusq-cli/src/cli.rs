@@ -137,6 +137,8 @@ pub enum VaultCommand {
     Status(VaultStatusArgs),
     /// Attach an audit log directory to the vault.
     AttachAudit(VaultAttachAuditArgs),
+    /// Migrate vault storage encryption to another cipher.
+    Migrate(VaultMigrateArgs),
 }
 
 /// Arguments for `vault create`.
@@ -162,6 +164,30 @@ pub struct VaultCreateArgs {
 pub struct VaultStatusArgs {
     /// Path of the vault file.
     pub path: PathBuf,
+}
+
+/// Arguments for `vault migrate`.
+#[derive(Debug, Args)]
+pub struct VaultMigrateArgs {
+    /// Path of the vault file.
+    pub path: PathBuf,
+    /// Target vault cipher.
+    #[arg(long, value_enum)]
+    pub cipher: VaultCipherArg,
+    /// Read the vault password from a file instead of prompting.
+    #[arg(long, value_name = "PATH")]
+    pub password_file: Option<PathBuf>,
+}
+
+/// Vault storage ciphers selectable from the CLI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum VaultCipherArg {
+    /// AES-256-GCM.
+    #[value(name = "aes256gcm")]
+    Aes256Gcm,
+    /// ChaCha20-Poly1305.
+    #[value(name = "chacha20poly1305")]
+    ChaCha20Poly1305,
 }
 
 /// Arguments for `vault attach-audit`.
@@ -252,9 +278,27 @@ pub enum AlgorithmArg {
     /// Ed25519 signing key.
     #[value(name = "ed25519")]
     Ed25519,
-    /// ML-KEM-768 post-quantum KEM key.
+    /// Plain ML-KEM-512 KEM key (not hybrid).
+    #[value(name = "mlkem512")]
+    MlKem512,
+    /// ML-KEM-768 + X25519 hybrid KEM key.
     #[value(name = "mlkem768")]
     MlKem768,
+    /// ML-KEM-1024 + X25519 hybrid KEM key.
+    #[value(name = "mlkem1024")]
+    MlKem1024,
+    /// ML-DSA-44 signing key.
+    #[value(name = "mldsa44")]
+    MlDsa44,
+    /// ML-DSA-65 signing key.
+    #[value(name = "mldsa65")]
+    MlDsa65,
+    /// ML-DSA-87 signing key.
+    #[value(name = "mldsa87")]
+    MlDsa87,
+    /// SLH-DSA-SHAKE-128f signing key.
+    #[value(name = "slhdsa-shake128f")]
+    SlhDsaShake128f,
     /// AES-256-GCM symmetric key.
     #[value(name = "aes256gcm")]
     Aes256Gcm,
@@ -622,5 +666,26 @@ mod tests {
             "sign",
         ]);
         assert!(result.is_err());
+    }
+    #[test]
+    fn parses_vault_migrate() {
+        let cli = Cli::try_parse_from([
+            "nexusq",
+            "vault",
+            "migrate",
+            "v.nqv",
+            "--cipher",
+            "chacha20poly1305",
+            "--password-file",
+            "pw.txt",
+        ])
+        .unwrap();
+        match cli.command {
+            Command::Vault(VaultCommand::Migrate(args)) => {
+                assert_eq!(args.path, PathBuf::from("v.nqv"));
+                assert_eq!(args.cipher, VaultCipherArg::ChaCha20Poly1305);
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
     }
 }

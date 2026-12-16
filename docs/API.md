@@ -531,3 +531,18 @@ Resolved in Fase 12 (CLI), Fase 13 (SDK), Fase 14 (Server).
 ### Trusted proxy configuration
 
 When remote trusted TLS termination is enabled, also set `NEXUSQ_TRUSTED_PROXY_IPS` to the comma-separated IP addresses of the reverse proxies that may connect directly to NEXUS-Q. X-Forwarded-For is ignored for security decisions unless the peer socket is loopback or matches this allowlist; the address is selected by walking the chain from the right and skipping trusted proxy hops. This prevents direct clients from spoofing X-Forwarded-For to evade the rate limiter.
+
+
+## Vault algorithms and cipher migration
+
+HTTP key creation accepts every core vault algorithm identifier:
+`ed25519`, `mlkem512`, `mlkem768`, `mlkem1024`, `mldsa44`, `mldsa65`,
+`mldsa87`, `slhdsa-shake128f`, `aes256gcm`, and `chacha20poly1305`, subject
+to purpose validation. Vault `mlkem512` is plain ML-KEM-512; `mlkem768` and
+`mlkem1024` are ML-KEM + X25519 hybrids.
+
+In Rust, `Session::cipher()` reports the effective `VaultCipher`, and
+`Session::migrate_cipher(VaultCipher::ChaCha20Poly1305)` (or
+`VaultCipher::Aes256Gcm`) migrates vault storage encryption in either
+direction and returns a `MigrationReport`. This does not regenerate keys or
+change their algorithms.

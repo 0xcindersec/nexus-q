@@ -1529,6 +1529,58 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[tokio::test]
+    async fn http_create_key_accepts_new_parameter_sets() {
+        use axum::body::{Body, to_bytes};
+        use axum::http::{Method, Request};
+        use tower::ServiceExt;
+        let dir = std::env::temp_dir().join(format!(
+            "nexusq-server-new-algorithms-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let vault_path = dir.join("vault.nqx");
+        Vault::create(&vault_path, b"test-password", None).unwrap();
+        let state = test_state(vault_path.clone());
+        {
+            let mut server_vault = state.vault.lock().await;
+            server_vault.session = Some(server_vault.vault.unlock(b"test-password").unwrap());
+            server_vault.last_activity = Some(Instant::now());
+        }
+        let app = build_app(state);
+        for (algorithm, purpose) in [
+            ("mlkem512", "key_agreement"),
+            ("mldsa44", "sign"),
+            ("mldsa87", "sign"),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/v1/keys")
+                        .header(
+                            "authorization",
+                            "Bearer test-token-with-at-least-32-bytes-long",
+                        )
+                        .header("content-type", "application/json")
+                        .body(Body::from(format!(
+                            r#"{{"algorithm":"{algorithm}","purpose":"{purpose}"}}"#
+                        )))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{algorithm}");
+            let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(json["algorithm"], algorithm);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     // --- Hybrid TLS 1.3 integration tests (real sockets, issue #236) ---
     //
     // rustls 0.23 does not expose the negotiated key exchange group through
