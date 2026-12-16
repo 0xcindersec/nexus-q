@@ -14,7 +14,7 @@ description = "Policy-driven PQC certificate enrollment with EST and ACME suppor
 [dependencies]
 axum = { workspace = true }
 base64 = "0.22"
-cms = "0.3.0-rc.0"
+cms = "0.3.0-rc.2"
 getrandom = "0.3"
 hmac = "0.13"
 async-trait = "0.1"

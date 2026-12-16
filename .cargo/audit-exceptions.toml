@@ -1,6 +1,4 @@
-# Temporary exception retained from ADR 0005. Reassess before expiry.
-[[exceptions]]
-id = "RUSTSEC-2023-0071"
-owner = "lecodev-26"
-rationale = "Transitive rsa dependency via cms; current source-path assessment and reassessment triggers are documented in docs/adr/0005-rustsec-2023-0071-rsa-advisory.md. This is not a claim that the advisory is fixed."
-expires = "2026-12-16"
+# No active cargo-audit exceptions. Any future exception must be added here
+# with owner, rationale and expiry, and mirrored in audit.toml (see
+# docs/security/CARGO_AUDIT.md). RUSTSEC-2023-0071 was removed on 2026-12-16
+# after cms 0.3.0-rc.2 moved the graph to patched rsa 0.10.0; see ADR 0005.

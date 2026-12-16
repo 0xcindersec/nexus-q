@@ -1,7 +1,5 @@
-# The sole current exception is documented, owned, and time-limited in
-# audit-exceptions.toml and ADR 0005. Do not add IDs without matching metadata.
 [advisories]
-ignore = ["RUSTSEC-2023-0071"]
+ignore = []
 informational_warnings = ["unmaintained"]
 severity_threshold = "low"
 

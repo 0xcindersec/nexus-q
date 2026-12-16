@@ -4705,7 +4705,7 @@ mod tests {
             ] {
                 session.generate_key(algorithm, purpose).unwrap();
             }
-            identity_id = session.create_identity("alice").unwrap();
+            identity_id = session.create_identity(Some("alice".to_string())).unwrap();
             let mut set = crate::policy::PolicySet::new();
             set.add(
                 crate::policy::Policy::new("allow-sign", crate::policy::PolicyEffect::Allow)
@@ -4720,15 +4720,13 @@ mod tests {
             hardware_metadata.algorithm = Algorithm::Ed25519;
             hardware_metadata.purpose = Purpose::Sign;
             hardware_metadata.hardware_backed = true;
-            session
-                .body_mut()
-                .unwrap()
-                .keys
-                .push(super::record::KeyRecord::with_public_key(
+            session.body_mut().unwrap().keys.push(
+                crate::vault::record::KeyRecord::with_public_key(
                     hardware_metadata,
-                    super::record::WrappedKeyMaterial::HardwareHandle(b"handle-1".to_vec()),
+                    crate::vault::record::WrappedKeyMaterial::HardwareHandle(b"handle-1".to_vec()),
                     vec![7_u8; 32],
-                ));
+                ),
+            );
             // Downgrade the on-disk representation to genuine v1: AES body,
             // AES wrapping, no cipher field.
             session.vault.header.version = 1;
@@ -4828,7 +4826,7 @@ mod tests {
             .unwrap();
         let mut corrupted = record.material.bytes().to_vec();
         corrupted[12] ^= 1;
-        record.material = super::record::WrappedKeyMaterial::Asymmetric(corrupted);
+        record.material = crate::vault::record::WrappedKeyMaterial::Asymmetric(corrupted);
         assert!(
             session
                 .migrate_cipher(VaultCipher::ChaCha20Poly1305)

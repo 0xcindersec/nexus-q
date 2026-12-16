@@ -85,7 +85,7 @@ pub mod ml_kem_512 {
     pub fn try_generate() -> Result<(Zeroizing<Vec<u8>>, Vec<u8>), KemError> {
         let mut seed = Zeroizing::new([0u8; SECRET_KEY_LEN]);
         getrandom::fill(seed.as_mut()).map_err(|_| KemError::Randomness)?;
-        let public = public_key_from_secret_seed(&seed)?;
+        let public = public_key_from_secret_seed(seed.as_slice())?;
         Ok((Zeroizing::new(seed.to_vec()), public))
     }
 
