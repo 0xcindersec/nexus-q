@@ -89,10 +89,48 @@ jobs:
           sudo apt-get install -y --no-install-recommends debian-archive-keyring
           deploy/docker/apt-source-check.test.sh
           deploy/docker/apt-gpg-check.test.sh
+      # Docker Hub's anonymous auth endpoint throttles GitHub's shared
+      # runner IPs (401 "incorrect username or password" on
+      # auth.docker.io even with no credentials configured; observed
+      # 2026-12-16). Pull the exact digest-pinned frontend and base
+      # images through Google's public Docker Hub mirror instead, with
+      # an empty DOCKER_CONFIG so no inherited credentials are sent.
+      # Every reference is pinned by the same sha256 digest as the
+      # Dockerfile, so the mirror cannot substitute different content;
+      # the greps below fail the job if these digests ever drift from
+      # the Dockerfile. The build itself is unchanged (BuildKit,
+      # RUN --mount=type=cache, same smoke test) and --pull=false
+      # guarantees it uses only these verified local images.
+      - name: Pull pinned frontend and base images via mirror (anonymous)
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-anonymous
+        run: |
+          mkdir -p "$DOCKER_CONFIG"
+          frontend="mirror.gcr.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
+          builder="mirror.gcr.io/library/rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85"
+          runtime="mirror.gcr.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
+          for digest in \
+            sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 \
+            sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 \
+            sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e; do
+            grep -Fq "$digest" Dockerfile || {
+              echo "digest $digest not in Dockerfile; update ci.yml mirror pins" >&2
+              exit 1
+            }
+          done
+          docker pull "$frontend"
+          docker pull "$builder"
+          docker pull "$runtime"
+          docker tag "$builder" rust:1.100.1-bookworm
+          docker tag "$runtime" debian:bookworm-slim
+          echo "BUILDKIT_SYNTAX=$frontend" >> "$GITHUB_ENV"
       - name: Build image locally (never pushed)
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-anonymous
         run: |
           apt_security_index_id="$(deploy/docker/apt-security-index-id.sh)"
-          docker build --tag nexusq-server:local \
+          docker build --pull=false --tag nexusq-server:local \
+            --build-arg "BUILDKIT_SYNTAX=$BUILDKIT_SYNTAX" \
             --build-arg "APT_SECURITY_INDEX_ID=$apt_security_index_id" \
             --build-arg "CARGO_LOCK_SHA256=$(sha256sum Cargo.lock | cut -d ' ' -f 1)" \
             --build-arg "IMAGE_REVISION=${{ github.sha }}" .
