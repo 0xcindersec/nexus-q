@@ -165,6 +165,16 @@ pub(crate) fn to_algorithm(arg: AlgorithmArg) -> Algorithm {
     }
 }
 
+fn to_purpose(arg: PurposeArg) -> Purpose {
+    match arg {
+        PurposeArg::Sign => Purpose::Sign,
+        PurposeArg::Encrypt => Purpose::Encrypt,
+        PurposeArg::Decrypt => Purpose::Decrypt,
+        PurposeArg::KeyAgreement => Purpose::KeyAgreement,
+        PurposeArg::Wrap => Purpose::Wrap,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,15 +190,5 @@ mod tests {
         let core: BTreeSet<&str> = Algorithm::all().iter().map(|alg| alg.as_str()).collect();
         assert_eq!(cli, core);
         assert_eq!(cli.len(), Algorithm::all().len());
-    }
-}
-
-fn to_purpose(arg: PurposeArg) -> Purpose {
-    match arg {
-        PurposeArg::Sign => Purpose::Sign,
-        PurposeArg::Encrypt => Purpose::Encrypt,
-        PurposeArg::Decrypt => Purpose::Decrypt,
-        PurposeArg::KeyAgreement => Purpose::KeyAgreement,
-        PurposeArg::Wrap => Purpose::Wrap,
     }
 }
