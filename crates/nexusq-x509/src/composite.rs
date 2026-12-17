@@ -1,9 +1,18 @@
-//! Experimental composite ML-DSA-65 + Ed25519 X.509 support.
+//! RFC 10073 composite ML-DSA-65 + Ed25519 X.509 support.
 //!
-//! This module implements the current LAMPS `draft-ietf-lamps-pq-composite-sigs-19`
-//! profile `id-MLDSA65-Ed25519-SHA512` (OID 1.3.6.1.5.5.7.6.48). It is feature-gated
-//! because the specification is an Internet-Draft, not a final RFC. Do not treat this
-//! OID/profile as a stable long-term interoperability contract.
+//! Implements the `id-MLDSA65-Ed25519-SHA512` profile (OID
+//! 1.3.6.1.5.5.7.6.48) of RFC 10073 (Proposed Standard): public key
+//! and signature are the raw concatenation ML-DSA-65 || Ed25519 with
+//! algorithm parameters absent; both components sign the message
+//! representative `Prefix || Label || len(ctx) || ctx || SHA-512(M)`
+//! (ML-DSA additionally receives the Label as its FIPS 204 context),
+//! and verification succeeds only if *both* components verify.
+//! Component keys must be freshly generated for this composite and
+//! must not be reused standalone or in another composite (RFC 10073
+//! Section 9.3). Only this one RFC 10073 profile is implemented; the
+//! RSA/ECDSA/Ed448 combinations are not. Ecosystem support is still
+//! narrow (see the crate README), which is why the module stays
+//! behind the opt-in `composite` feature.
 
 use der::{Document, Encode, asn1::BitString};
 use ed25519_dalek::{
@@ -30,30 +39,41 @@ use x509_cert::{
 
 use crate::{issue_certificate, validity_for};
 
-const COMPOSITE_OID: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.6.48");
+/// RFC 10073 `id-MLDSA65-Ed25519-SHA512` OID.
+pub const COMPOSITE_OID: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.6.48");
 const LABEL: &[u8] = b"COMPSIG-MLDSA65-Ed25519-SHA512";
 const PREFIX: &[u8] = b"CompositeAlgorithmSignatures2025";
 const ML_DSA_65_SIGNATURE_LEN: usize = 3309;
 const ED25519_SIGNATURE_LEN: usize = 64;
 
-fn message_representative(message: &[u8]) -> Vec<u8> {
+fn message_representative(message: &[u8], context: &[u8]) -> Result<Vec<u8>, signature::Error> {
+    if context.len() > 255 {
+        return Err(signature::Error::new());
+    }
     let digest = Sha512::digest(message);
-    let mut representative = Vec::with_capacity(PREFIX.len() + LABEL.len() + 1 + digest.len());
+    let mut representative =
+        Vec::with_capacity(PREFIX.len() + LABEL.len() + 1 + context.len() + digest.len());
     representative.extend_from_slice(PREFIX);
     representative.extend_from_slice(LABEL);
-    representative.push(0); // Empty application context, length encoded as one octet.
+    representative.push(context.len() as u8);
+    representative.extend_from_slice(context);
     representative.extend_from_slice(&digest);
-    representative
+    Ok(representative)
 }
 
-/// Freshly generated component keys for the draft ML-DSA-65 + Ed25519 composite profile.
+/// Serialized composite public key length: ML-DSA-65 (1952) || Ed25519 (32).
+pub const COMPOSITE_PUBLIC_KEY_LEN: usize = 1952 + 32;
+/// Serialized composite signature length: ML-DSA-65 (3309) || Ed25519 (64).
+pub const COMPOSITE_SIGNATURE_LEN: usize = ML_DSA_65_SIGNATURE_LEN + ED25519_SIGNATURE_LEN;
+
+/// Freshly generated component keys for the RFC 10073 ML-DSA-65 + Ed25519 composite profile.
 /// Component key material must not be reused as standalone keys or in another composite.
 pub struct CompositeSigningKey {
     ml_dsa: MlDsaSigningKey<MlDsa65>,
     ed25519: Ed25519SigningKey,
 }
 
-/// Public component keys for the draft ML-DSA-65 + Ed25519 composite profile.
+/// Public component keys for the RFC 10073 ML-DSA-65 + Ed25519 composite profile.
 #[derive(Clone)]
 pub struct CompositeVerifyingKey {
     ml_dsa: MlDsaVerifyingKey<MlDsa65>,
@@ -65,6 +85,26 @@ pub struct CompositeVerifyingKey {
 pub struct CompositeSignature(Vec<u8>);
 
 impl CompositeSigningKey {
+    /// Sign with an explicit application context (at most 255 bytes,
+    /// RFC 10073 Section 3.2). The empty context is the X.509 default.
+    pub fn sign_with_context(
+        &self,
+        message: &[u8],
+        context: &[u8],
+    ) -> Result<CompositeSignature, signature::Error> {
+        let representative = message_representative(message, context)?;
+        let ml_dsa_signature = self
+            .ml_dsa
+            .expanded_key()
+            .sign_deterministic(&representative, LABEL)
+            .map_err(|_| signature::Error::new())?;
+        let ed25519_signature = self.ed25519.sign(&representative);
+        let ml_dsa_bytes = ml_dsa_signature.encode();
+        let mut bytes = Vec::from(&ml_dsa_bytes[..]);
+        bytes.extend_from_slice(&ed25519_signature.to_bytes());
+        Ok(CompositeSignature(bytes))
+    }
+
     /// Generate fresh ML-DSA-65 and Ed25519 component keys.
     pub fn generate() -> Self {
         let ml_dsa = MlDsaSigningKey::<MlDsa65>::generate();
@@ -96,17 +136,7 @@ impl DynSignatureAlgorithmIdentifier for CompositeSigningKey {
 
 impl Signer<CompositeSignature> for CompositeSigningKey {
     fn try_sign(&self, message: &[u8]) -> Result<CompositeSignature, signature::Error> {
-        let representative = message_representative(message);
-        let ml_dsa_signature = self
-            .ml_dsa
-            .expanded_key()
-            .sign_deterministic(&representative, LABEL)
-            .map_err(|_| signature::Error::new())?;
-        let ed25519_signature = self.ed25519.sign(&representative);
-        let ml_dsa_bytes = ml_dsa_signature.encode();
-        let mut bytes = Vec::from(&ml_dsa_bytes[..]);
-        bytes.extend_from_slice(&ed25519_signature.to_bytes());
-        Ok(CompositeSignature(bytes))
+        self.sign_with_context(message, &[])
     }
 }
 
@@ -114,6 +144,107 @@ impl SignatureBitStringEncoding for CompositeSignature {
     fn to_bitstring(&self) -> der::Result<BitString> {
         BitString::from_bytes(&self.0)
     }
+}
+
+impl CompositeVerifyingKey {
+    /// Serialize as ML-DSA-65 public key || Ed25519 public key
+    /// (RFC 10073 Section 4.1, no ASN.1 wrapping).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let ml_dsa_bytes = self.ml_dsa.encode();
+        let mut bytes = Vec::from(&ml_dsa_bytes[..]);
+        bytes.extend_from_slice(self.ed25519.as_bytes());
+        bytes
+    }
+
+    /// Parse the serialized form, rejecting wrong lengths and
+    /// invalid component keys.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, signature::Error> {
+        if bytes.len() != COMPOSITE_PUBLIC_KEY_LEN {
+            return Err(signature::Error::new());
+        }
+        let encoded = ml_dsa::EncodedVerifyingKey::<MlDsa65>::try_from(&bytes[..1952])
+            .map_err(|_| signature::Error::new())?;
+        let ml_dsa = MlDsaVerifyingKey::<MlDsa65>::decode(&encoded);
+        let ed25519 = Ed25519VerifyingKey::from_bytes(
+            bytes[1952..]
+                .try_into()
+                .map_err(|_| signature::Error::new())?,
+        )
+        .map_err(|_| signature::Error::new())?;
+        Ok(Self { ml_dsa, ed25519 })
+    }
+
+    /// Verify with an explicit application context. Both component
+    /// signatures must verify (RFC 10073 Section 3.3).
+    pub fn verify_with_context(
+        &self,
+        message: &[u8],
+        context: &[u8],
+        signature: &CompositeSignature,
+    ) -> Result<(), signature::Error> {
+        if signature.0.len() != COMPOSITE_SIGNATURE_LEN {
+            return Err(signature::Error::new());
+        }
+        let representative = message_representative(message, context)?;
+        let ml_dsa_signature =
+            MlDsaSignature::<MlDsa65>::try_from(&signature.0[..ML_DSA_65_SIGNATURE_LEN])
+                .map_err(|_| signature::Error::new())?;
+        if !self
+            .ml_dsa
+            .verify_with_context(&representative, LABEL, &ml_dsa_signature)
+        {
+            return Err(signature::Error::new());
+        }
+        let ed25519_signature =
+            Ed25519Signature::from_slice(&signature.0[ML_DSA_65_SIGNATURE_LEN..])
+                .map_err(|_| signature::Error::new())?;
+        self.ed25519
+            .verify(&representative, &ed25519_signature)
+            .map_err(|_| signature::Error::new())
+    }
+
+    /// Extract the composite verifying key from a certificate's SPKI,
+    /// requiring the RFC 10073 OID, absent parameters, and the exact
+    /// serialized length. Anything else is rejected, never guessed.
+    pub fn from_certificate(cert: &Certificate) -> Result<Self, signature::Error> {
+        let spki = cert.tbs_certificate().subject_public_key_info();
+        if spki.algorithm.oid != COMPOSITE_OID || spki.algorithm.parameters.is_some() {
+            return Err(signature::Error::new());
+        }
+        Self::from_bytes(
+            spki.subject_public_key
+                .as_bytes()
+                .ok_or_else(signature::Error::new)?,
+        )
+    }
+}
+
+/// Verify a certificate's composite signature over its TBSCertificate
+/// with the issuer's composite verifying key. Also requires the
+/// signature algorithm OID to match in both places and parameters to
+/// be absent. This checks the signature only, not path validation.
+pub fn verify_certificate_signature(
+    cert: &Certificate,
+    issuer_key: &CompositeVerifyingKey,
+) -> Result<(), signature::Error> {
+    if cert.signature_algorithm().oid != COMPOSITE_OID
+        || cert.signature_algorithm().parameters.is_some()
+        || cert.tbs_certificate().signature().oid != COMPOSITE_OID
+        || cert.tbs_certificate().signature().parameters.is_some()
+    {
+        return Err(signature::Error::new());
+    }
+    use der::Encode as _;
+    let tbs = cert
+        .tbs_certificate()
+        .to_der()
+        .map_err(|_| signature::Error::new())?;
+    let signature = CompositeSignature::from_bytes(
+        cert.signature()
+            .as_bytes()
+            .ok_or_else(signature::Error::new)?,
+    )?;
+    issuer_key.verify_with_context(&tbs, &[], &signature)
 }
 
 impl EncodePublicKey for CompositeVerifyingKey {
@@ -138,25 +269,7 @@ impl Verifier<CompositeSignature> for CompositeVerifyingKey {
         message: &[u8],
         signature: &CompositeSignature,
     ) -> Result<(), signature::Error> {
-        if signature.0.len() != ML_DSA_65_SIGNATURE_LEN + ED25519_SIGNATURE_LEN {
-            return Err(signature::Error::new());
-        }
-        let representative = message_representative(message);
-        let ml_dsa_signature =
-            MlDsaSignature::<MlDsa65>::try_from(&signature.0[..ML_DSA_65_SIGNATURE_LEN])
-                .map_err(|_| signature::Error::new())?;
-        if !self
-            .ml_dsa
-            .verify_with_context(&representative, LABEL, &ml_dsa_signature)
-        {
-            return Err(signature::Error::new());
-        }
-        let ed25519_signature =
-            Ed25519Signature::from_slice(&signature.0[ML_DSA_65_SIGNATURE_LEN..])
-                .map_err(|_| signature::Error::new())?;
-        self.ed25519
-            .verify(&representative, &ed25519_signature)
-            .map_err(|_| signature::Error::new())
+        self.verify_with_context(message, &[], signature)
     }
 }
 
@@ -175,7 +288,7 @@ impl CompositeSignature {
     }
 }
 
-/// Issue an experimental self-signed root using draft ML-DSA-65 + Ed25519 composite signatures.
+/// Issue a self-signed root using RFC 10073 ML-DSA-65 + Ed25519 composite signatures.
 pub fn issue_self_signed_composite_root(
     subject: Name,
     serial_number: SerialNumber,
@@ -193,7 +306,7 @@ pub fn issue_self_signed_composite_root(
     )
 }
 
-/// Convenience helper for an experimental composite root valid for the requested duration.
+/// Convenience helper for a composite root valid for the requested duration.
 pub fn issue_composite_root_for(
     subject: Name,
     serial_number: SerialNumber,
@@ -213,7 +326,7 @@ mod tests {
     use x509_cert::{Certificate, certificate::Version, name::Name, serial_number::SerialNumber};
 
     #[test]
-    fn issues_and_verifies_experimental_composite_root() {
+    fn issues_and_verifies_composite_root() {
         let signer = CompositeSigningKey::generate();
         let subject = Name::from_str("CN=NexusQ Composite Test Root,O=NexusQ,C=US").unwrap();
         let cert = issue_composite_root_for(
@@ -237,5 +350,39 @@ mod tests {
                 .unwrap()
                 .starts_with("-----BEGIN CERTIFICATE-----")
         );
+        // Strict extraction + signature verification from the cert.
+        let extracted = super::CompositeVerifyingKey::from_certificate(&decoded).unwrap();
+        assert_eq!(extracted.to_bytes(), signer.verifying_key().to_bytes());
+        assert_eq!(extracted.to_bytes().len(), super::COMPOSITE_PUBLIC_KEY_LEN);
+        super::verify_certificate_signature(&decoded, &extracted).unwrap();
+        assert!(decoded.signature_algorithm().parameters.is_none());
+    }
+
+    #[test]
+    fn both_components_must_verify_and_context_is_bound() {
+        use signature::Signer as _;
+        let signer = CompositeSigningKey::generate();
+        let vk = signer.verifying_key();
+        let sig = signer.sign_with_context(b"message", b"ctx").unwrap();
+        assert_eq!(sig.as_bytes().len(), super::COMPOSITE_SIGNATURE_LEN);
+        vk.verify_with_context(b"message", b"ctx", &sig).unwrap();
+        // Wrong context, wrong message.
+        assert!(vk.verify_with_context(b"message", b"", &sig).is_err());
+        assert!(vk.verify_with_context(b"other", b"ctx", &sig).is_err());
+        // Tamper each component independently: both must fail.
+        for index in [0usize, super::COMPOSITE_SIGNATURE_LEN - 1] {
+            let mut bytes = sig.as_bytes().to_vec();
+            bytes[index] ^= 1;
+            let tampered = CompositeSignature::from_bytes(&bytes).unwrap();
+            assert!(
+                vk.verify_with_context(b"message", b"ctx", &tampered)
+                    .is_err()
+            );
+        }
+        // Oversized context and truncated keys/signatures rejected.
+        assert!(signer.sign_with_context(b"m", &[0u8; 256]).is_err());
+        assert!(super::CompositeVerifyingKey::from_bytes(&vk.to_bytes()[..100]).is_err());
+        assert!(CompositeSignature::from_bytes(&sig.as_bytes()[..100]).is_err());
+        let _ = signer.try_sign(b"message").unwrap();
     }
 }

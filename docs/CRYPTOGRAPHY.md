@@ -517,7 +517,8 @@ algorithm we do not trust, we refuse the operation; we do not fall back.
 - RFC 9881 — ML-DSA in X.509 (Proposed Standard)
 - RFC 9909 — SLH-DSA in X.509 (Proposed Standard)
 - RFC 9935 — ML-KEM Algorithm Identifiers for X.509 (Proposed Standard)
-- RFC 10073 — Composite ML-DSA for Use in X.509 PKI (Proposed Standard)
+- RFC 10073 — Composite ML-DSA for Use in X.509 PKI (Proposed Standard; `id-MLDSA65-Ed25519-SHA512` profile implemented in `nexusq-x509`, opt-in `composite` feature)
+- RFC 9763 — Related Certificates for Use in Multiple Authentications within a Protocol (dual classical + ML-DSA pairs; see `docs/CERTIFICATES.md`)
 
 ### Recommended reading
 

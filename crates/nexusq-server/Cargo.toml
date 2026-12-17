@@ -30,6 +30,7 @@ axum-server = { workspace = true }
 rustls = { workspace = true }
 rustls-pki-types = { workspace = true }
 x509-cert = { workspace = true }
+nexusq-x509 = { path = "../nexusq-x509", version = "4.2.0" }
 sha2 = { workspace = true }
 hex = { workspace = true }
 tokio = { workspace = true }
@@ -43,9 +44,10 @@ base64 = { workspace = true }
 subtle = { workspace = true }
 
 [dev-dependencies]
+ed25519-dalek = { workspace = true }
 rcgen = { version = "0.14", features = ["aws_lc_rs"] }
 # tokio-rustls is only used by the integration tests in main.rs (the TLS
 # test client); axum-server brings it in as a transitive dependency for
 # the server itself, so it stays in the lock either way.
 tokio-rustls = { workspace = true }
-nexusq-x509 = { path = "../nexusq-x509", version = "4.2.0" }
+

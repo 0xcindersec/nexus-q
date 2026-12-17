@@ -657,5 +657,6 @@ mod tests {
     }
 }
 
-#[cfg(feature = "experimental-composite")]
+#[cfg(feature = "composite")]
 pub mod composite;
+pub mod dual;
