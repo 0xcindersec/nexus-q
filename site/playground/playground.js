@@ -2,9 +2,10 @@ const $ = (id) => document.getElementById(id);
 const encoder = new TextEncoder();
 let wasm = null;
 let signingPair = null;
-let kemPair = null;
-let kemEncapsulation = null;
+let sealedPair = null;
+let sealedArtifact = null;
 let lastSignature = null;
+const decoder = new TextDecoder();
 
 function bytesToHex(bytes) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -20,6 +21,11 @@ function setKeyState(id, message, ready = false) {
   el.classList.toggle("ready", ready);
 }
 function enable(id, value = true) { $(id).disabled = !value; }
+function errorCode(error) {
+  const text = String(error?.message ?? error);
+  const match = text.match(/invalid_context|invalid_artifact|open_failed/);
+  return match ? match[0] : text;
+}
 function copyText(text) {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
   const area = document.createElement("textarea");
@@ -90,6 +96,7 @@ $("generate-sign-key").addEventListener("click", () => {
     $("sign-signature").textContent = "Sign a message to generate a detached signature.";
     enable("sign-message-btn");
     enable("verify-signature-btn", false);
+    enable("tamper-signature-btn", false);
     document.querySelector('[data-copy="sign-public-key"]').disabled = false;
     document.querySelector('[data-copy="sign-signature"]').disabled = true;
     setKeyState("sign-key-state", "ML-DSA-65 key pair ready · private key remains in WASM", true);
@@ -105,6 +112,7 @@ $("sign-message-btn").addEventListener("click", () => {
     $("sign-signature").textContent = bytesToHex(signature);
     document.querySelector('[data-copy="sign-signature"]').disabled = false;
     enable("verify-signature-btn");
+    enable("tamper-signature-btn");
     setStatus("sign-result", `Signature created (${signature.length} bytes). Ready to verify.`, "success");
   } catch (error) { setStatus("sign-result", error.message, "error"); }
 });
@@ -116,51 +124,70 @@ $("verify-signature-btn").addEventListener("click", () => {
   } catch (error) { setStatus("sign-result", error.message, "error"); }
 });
 
-$("generate-kem-key").addEventListener("click", () => {
+$("tamper-signature-btn").addEventListener("click", () => {
   try {
-    if (kemPair) kemPair.free();
-    if (kemEncapsulation) kemEncapsulation.free();
-    kemPair = wasm.WasmMlKem768KeyPair.generate();
-    kemEncapsulation = null;
-    $("kem-public-key").textContent = bytesToHex(kemPair.public_key());
-    $("kem-ciphertext").textContent = "Encapsulate a shared secret to generate the ciphertext.";
-    document.querySelector('[data-copy="kem-public-key"]').disabled = false;
-    document.querySelector('[data-copy="kem-ciphertext"]').disabled = true;
-    enable("encapsulate-btn");
-    enable("decapsulate-btn", false);
-    setKeyState("kem-key-state", "ML-KEM-768 key pair ready · decapsulation key remains in WASM", true);
-    setStatus("kem-result", "Recipient key pair generated.", "success");
-  } catch (error) { setStatus("kem-result", error.message, "error"); }
+    if (!lastSignature) throw new Error("Create a signature first.");
+    // Real tampering: flip one bit in the stored signature bytes, then let
+    // ML-DSA verification itself reject it. Sign again to restore a valid one.
+    lastSignature[lastSignature.length - 1] ^= 0x01;
+    $("sign-signature").textContent = bytesToHex(lastSignature);
+    setStatus("sign-result", "One byte of the signature was flipped. Verify now: ML-DSA must reject it.", "error");
+  } catch (error) { setStatus("sign-result", errorCode(error), "error"); }
 });
-$("encapsulate-btn").addEventListener("click", () => {
+
+$("generate-sealed-key").addEventListener("click", () => {
   try {
-    if (!kemPair) throw new Error("Generate a key pair first.");
-    if (kemEncapsulation) kemEncapsulation.free();
-    kemEncapsulation = wasm.ml_kem_768_encapsulate(kemPair.public_key());
-    $("kem-ciphertext").textContent = bytesToHex(kemEncapsulation.ciphertext());
-    document.querySelector('[data-copy="kem-ciphertext"]').disabled = false;
-    enable("decapsulate-btn");
-    setStatus("kem-result", "Encapsulation complete. The sender has a shared secret; now decapsulate on the recipient side.", "success");
-  } catch (error) { setStatus("kem-result", error.message, "error"); }
+    if (sealedPair) sealedPair.free();
+    sealedPair = wasm.WasmSealedRecipientKeyPair.generate();
+    sealedArtifact = null;
+    $("sealed-public-key").textContent = bytesToHex(sealedPair.public_key());
+    $("sealed-artifact").textContent = "Seal a message to generate the artifact.";
+    $("sealed-opened").textContent = "Open the artifact to recover the message.";
+    document.querySelector('[data-copy="sealed-public-key"]').disabled = false;
+    document.querySelector('[data-copy="sealed-artifact"]').disabled = true;
+    enable("seal-btn");
+    enable("open-btn", false);
+    enable("tamper-artifact-btn", false);
+    setKeyState("sealed-key-state", `Recipient key pair ready · suite 0x${wasm.sealed_suite_id().toString(16).padStart(4, "0")} · private key remains in WASM`, true);
+    setStatus("sealed-result", "Recipient key pair generated. Anyone can seal to this public key; only this session can open.", "success");
+  } catch (error) { setStatus("sealed-result", errorCode(error), "error"); }
 });
-$("decapsulate-btn").addEventListener("click", () => {
-  let received = null;
-  let sent = null;
+$("seal-btn").addEventListener("click", () => {
   try {
-    if (!kemPair || !kemEncapsulation) throw new Error("Encapsulate a secret first.");
-    received = kemPair.decapsulate(kemEncapsulation.ciphertext());
-    sent = kemEncapsulation.shared_secret();
-    const equal = sent.length === received.length && sent.every((byte, index) => byte === received[index]);
-    setStatus("kem-result", equal ? "MATCH — both sides derived the same shared secret. Temporary JS copies were cleared." : "MISMATCH — the derived secrets differ.", equal ? "success" : "error");
+    if (!sealedPair) throw new Error("Generate a recipient key pair first.");
+    const context = $("sealed-context").value;
+    const plaintext = encoder.encode($("sealed-message").value);
+    // The X-Wing shared secret and AEAD key stay inside WASM; only the
+    // sealed artifact crosses into JavaScript.
+    sealedArtifact = wasm.sealed_seal(sealedPair.public_key(), context, plaintext);
+    $("sealed-artifact").textContent = bytesToHex(sealedArtifact);
+    $("sealed-opened").textContent = "Open the artifact to recover the message.";
+    document.querySelector('[data-copy="sealed-artifact"]').disabled = false;
+    enable("open-btn");
+    enable("tamper-artifact-btn");
+    setStatus("sealed-result", `Sealed (${sealedArtifact.length} bytes, context "${context}"). Ready to open.`, "success");
+  } catch (error) { setStatus("sealed-result", `Sealing rejected: ${errorCode(error)}`, "error"); }
+});
+$("open-btn").addEventListener("click", () => {
+  try {
+    if (!sealedPair || !sealedArtifact) throw new Error("Seal a message first.");
+    const opened = sealedPair.open($("sealed-context").value, sealedArtifact);
+    $("sealed-opened").textContent = decoder.decode(opened);
+    setStatus("sealed-result", "OPENED — artifact authenticated and decrypted with the recipient key.", "success");
   } catch (error) {
-    setStatus("kem-result", error.message, "error");
-  } finally {
-    sent?.fill(0);
-    received?.fill(0);
-    if (kemEncapsulation) kemEncapsulation.free();
-    kemEncapsulation = null;
-    enable("decapsulate-btn", false);
+    $("sealed-opened").textContent = "Opening failed: no plaintext recovered.";
+    setStatus("sealed-result", `REJECTED (${errorCode(error)}) — tampered artifact or wrong context/key. No plaintext was released.`, "error");
   }
+});
+$("tamper-artifact-btn").addEventListener("click", () => {
+  try {
+    if (!sealedArtifact) throw new Error("Seal a message first.");
+    // Real tampering: flip one bit in the authentication tag (last byte).
+    // Opening must now fail inside AES-256-GCM verification in WASM.
+    sealedArtifact[sealedArtifact.length - 1] ^= 0x01;
+    $("sealed-artifact").textContent = bytesToHex(sealedArtifact);
+    setStatus("sealed-result", "One byte of the artifact was flipped. Open now: authentication must reject it. Seal again to restore a valid artifact.", "error");
+  } catch (error) { setStatus("sealed-result", errorCode(error), "error"); }
 });
 
 $("password-length").addEventListener("input", (event) => { $("password-length-value").textContent = event.target.value; });
@@ -223,9 +250,9 @@ async function initializeWasm() {
     strip.classList.add("ready");
     $("engine-dot").style.background = "var(--green)";
     $("engine-title").textContent = "NEXUS-Q WASM engine ready";
-    $("engine-message").textContent = "ML-DSA-65 and ML-KEM-768 operations are available locally in this browser.";
+    $("engine-message").textContent = "Sealed v1 hybrid encryption and ML-DSA-65 operations are available locally in this browser.";
     $("engine-tag").textContent = "READY · WASM";
-    ["generate-sign-key", "generate-kem-key"].forEach((id) => enable(id));
+    ["generate-sign-key", "generate-sealed-key"].forEach((id) => enable(id));
   } catch (error) {
     strip.classList.add("error");
     $("engine-title").textContent = "WASM engine not built for this local preview yet";
