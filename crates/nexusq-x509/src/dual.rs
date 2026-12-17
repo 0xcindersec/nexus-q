@@ -546,20 +546,20 @@ mod tests {
                     ca: false,
                     path_len_constraint: None,
                 }
-                .to_extension(&tbs.subject, &exts)?,
+                .to_extension(tbs.subject(), &exts)?,
             );
             exts.push(
-                KeyUsage(KeyUsages::DigitalSignature.into()).to_extension(&tbs.subject, &exts)?,
+                KeyUsage(KeyUsages::DigitalSignature.into()).to_extension(tbs.subject(), &exts)?,
             );
             let mut eku = vec![ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.1")];
             if !self.server_auth {
                 eku = vec![ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.2")];
             }
-            exts.push(ExtendedKeyUsage(eku).to_extension(&tbs.subject, &exts)?);
+            exts.push(ExtendedKeyUsage(eku).to_extension(tbs.subject(), &exts)?);
             let san = SubjectAltName(vec![GeneralName::DnsName(
                 Ia5String::new(self.san).unwrap(),
             )]);
-            exts.push(san.to_extension(&tbs.subject, &exts)?);
+            exts.push(san.to_extension(tbs.subject(), &exts)?);
             Ok(exts)
         }
     }

@@ -899,7 +899,8 @@ BWkiBYnQxPvVTyBRD3UXbBgkkRnXNtG3viwRAmD7cUXcnSUKmcp9
         use nexusq_x509::x509_cert::builder::profile::BuilderProfile;
         use nexusq_x509::x509_cert::der::Encode;
         use nexusq_x509::x509_cert::der::pem::LineEnding;
-        use nexusq_x509::x509_cert::ext::pkix::name::{GeneralName, SubjectAltName};
+        use nexusq_x509::x509_cert::ext::pkix::SubjectAltName;
+        use nexusq_x509::x509_cert::ext::pkix::name::GeneralName;
         use nexusq_x509::x509_cert::ext::pkix::{
             BasicConstraints, ExtendedKeyUsage, KeyUsage, KeyUsages,
         };
@@ -928,23 +929,23 @@ BWkiBYnQxPvVTyBRD3UXbBgkkRnXNtG3viwRAmD7cUXcnSUKmcp9
                         ca: false,
                         path_len_constraint: None,
                     }
-                    .to_extension(&tbs.subject, &exts)?,
+                    .to_extension(tbs.subject(), &exts)?,
                 );
                 exts.push(
                     KeyUsage(KeyUsages::DigitalSignature.into())
-                        .to_extension(&tbs.subject, &exts)?,
+                        .to_extension(tbs.subject(), &exts)?,
                 );
                 exts.push(
                     ExtendedKeyUsage(vec![x509_cert::der::asn1::ObjectIdentifier::new_unwrap(
                         "1.3.6.1.5.5.7.3.1",
                     )])
-                    .to_extension(&tbs.subject, &exts)?,
+                    .to_extension(tbs.subject(), &exts)?,
                 );
                 exts.push(
                     SubjectAltName(vec![GeneralName::DnsName(
                         x509_cert::der::asn1::Ia5String::new("localhost").unwrap(),
                     )])
-                    .to_extension(&tbs.subject, &exts)?,
+                    .to_extension(tbs.subject(), &exts)?,
                 );
                 Ok(exts)
             }
