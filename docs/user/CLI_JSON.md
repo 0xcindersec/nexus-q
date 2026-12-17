@@ -4,7 +4,7 @@ For the complete command list and options, see the [CLI Guide](CLI.md). The glob
 
 ## Examples
 
-These outputs were captured from the default RustCrypto build. Backend fields can differ when the binary is built with other Cargo features.
+These outputs were captured from the default build, which uses the native backend. Backend fields can differ when the binary is built with other Cargo features: with `--no-default-features` (the RustCrypto fallback) `name`/`pqc_backend` report `rustcrypto` and `native_available`/`native_pqc_backend_available` report `false`, while `default_provider` still reports `native`, the provider a default build selects.
 
 ```bash
 nexusq --output json health
@@ -13,9 +13,9 @@ nexusq --output json health
 ```json
 {
   "hardware_backend": "software",
-  "native_pqc_backend_available": false,
+  "native_pqc_backend_available": true,
   "observability_schema": 1,
-  "pqc_backend": "rustcrypto",
+  "pqc_backend": "native",
   "pqc_backend_experimental": false,
   "status": "ok",
   "vault": "not_checked"
@@ -30,10 +30,10 @@ nexusq --output json backend
 
 ```json
 {
-  "default_provider": "rustcrypto",
+  "default_provider": "native",
   "experimental": false,
-  "name": "rustcrypto",
-  "native_available": false,
+  "name": "native",
+  "native_available": true,
   "selection": "compile-time Cargo feature"
 }
 ```

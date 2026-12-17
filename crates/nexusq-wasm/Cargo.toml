@@ -15,7 +15,7 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-nexusq-core = { workspace = true }
+nexusq-core = { path = "../nexusq-core", version = "4.2.0", default-features = false }
 zeroize = { workspace = true }
 
 # Keep browser bindings and JS RNG backends out of native builds.

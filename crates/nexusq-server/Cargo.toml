@@ -18,12 +18,12 @@ name = "nexusq-server"
 path = "src/main.rs"
 
 [features]
-default = []
+default = ["native-backend"]
 native-backend = ["nexusq-core/native-backend"]
 native-backend-portable = ["nexusq-core/native-backend-portable"]
 
 [dependencies]
-nexusq-core = { workspace = true }
+nexusq-core = { path = "../nexusq-core", version = "4.2.0", default-features = false }
 thiserror = { workspace = true }
 axum = { workspace = true }
 axum-server = { workspace = true }

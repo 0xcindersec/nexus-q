@@ -3,9 +3,9 @@
   "package": "nexusq-wasm",
   "workspace_version": "4.2.0",
   "producer": {
-    "source_commit": "9effaf5e4bd6e6ccd5cb2f4cf9391e146f5242c6",
-    "workflow_run_id": "49961542462",
-    "artifact_id": "17074206578"
+    "source_commit": "dca22331ca21792cf1d9cea977e550e75f4e49d4",
+    "workflow_run_id": "50065588229",
+    "artifact_id": "17121558597"
   },
   "binary_input_paths": [
     "Cargo.toml",
@@ -15,7 +15,7 @@
     "crates/nexusq-ml-kem",
     "crates/nexusq-wasm"
   ],
-  "binary_input_digest_sha256": "38c29f998498d5429ab4a89667059c83973bf330ea877701166dc18eed153242",
+  "binary_input_digest_sha256": "de6beb8008efc9119c692211eda94e069f7847deeb633d98265874425c66c159",
   "verification_files_excluded_from_digest": [
     "scripts/wasm-provenance.py",
     ".github/workflows/playground-wasm.yml",

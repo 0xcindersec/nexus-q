@@ -21,8 +21,8 @@ Node.js only; not for browsers.
   separately.
 - `NEXUSQ_LIBRARY` remains available as an advanced override. Runtime downloads
   are version-matched to the npm package and are never used to change the default
-  provider: RustCrypto remains the default unless a native-enabled runtime is
-  explicitly built and selected.
+  provider: `native` is the default and `rustcrypto` is the compile-time
+  fallback; downloads never switch providers silently.
 
 For a repository checkout where you are building the C library yourself, set
 `NEXUSQ_SKIP_NATIVE_DOWNLOAD=1` during npm install and pass `NEXUSQ_LIBRARY` to
@@ -76,7 +76,7 @@ NEXUSQ_LIBRARY=target/debug/libnexusq.so npm --prefix bindings/typescript run sm
 Expected output:
 
 ```
-nexusq version: 4.1.2
+nexusq version: 4.2.0
 vault created at /tmp/nexusq_ts_smoke_XXXXXX/vault.nqv
 vault format version: 1
 error propagation: ok

@@ -1,30 +1,69 @@
-# Experimental native backend feature
+# Native backend feature (default since #245)
 
-The native backend is opt-in and experimental. The default `nexusq-core` build continues to use the existing RustCrypto implementation. The feature must not be enabled in published packages or production deployments until the Phase 21 independent external audit is complete. The PR #55 engineering review is done and the CI gates are green on its final head; the two four-hour fuzz soaks remain to be executed and confirmed green on the exact SHA that gets merged (maintainer's responsibility, before merge), and none of this is an independent audit.
+The native backend is the **default** provider for ML-KEM-768/1024 and
+ML-DSA-65 in `nexusq-core`, the CLI, the server, the C ABI and the `nexusq`
+metacrate: `native-backend` is a default Cargo feature of each of them.
+Released v4.2.0 still defaults to RustCrypto; this change takes effect in
+the next release. No independent audit, FIPS validation or
+production-readiness claim is made — see
+[`docs/security/NATIVE_BACKEND_AUDIT_SCOPE.md`](../security/NATIVE_BACKEND_AUDIT_SCOPE.md).
 
-## Enable for local evaluation
+## Fallback
 
-From the repository root:
+Build with `--no-default-features` (or `default-features = false` on the
+dependency) to select the pure-Rust RustCrypto implementation instead:
 
 ```sh
-cargo test -p nexusq-core --features native-backend --locked
-cargo test -p nexusq-core --features native-backend-portable --locked
+cargo build -p nexusq-cli --no-default-features --locked
+cargo test -p nexusq-core --no-default-features --locked
 ```
 
-- `native-backend` builds the native C backend; on supported x86-64 Linux hosts its assembly path is runtime-dispatched, otherwise the backend uses its portable C path.
-- `native-backend-portable` forces the backend's portable C implementation for evaluation. It is not the same as the default RustCrypto fallback: omit both features to use RustCrypto.
-- The feature currently routes ML-KEM-768/1024 encapsulation and decapsulation and ML-DSA-65 signing and verification through the native backend. Other primitives remain on their existing implementation.
-- Public Rust API shapes and serialized key/ciphertext/signature formats are intended to remain unchanged. CI differential/interoperability tests are required to substantiate that claim.
-- ML-DSA native signing is hedged with fresh OS randomness; do not assume signatures are byte-for-byte deterministic.
+The fallback is required where the native build is unavailable:
 
-## Release restrictions
+- **wasm32**: no C toolchain/assembly path; `nexusq-wasm` already opts out
+  (`default-features = false`) and keeps RustCrypto.
+- **Python binding** (maintenance mode): keeps RustCrypto by default;
+  `native-backend` remains available as an explicit opt-in there.
+- Targets without a C compiler: the default build needs `cc` (and, through
+  the `aws-lc-rs` X25519 component of the ML-KEM-1024 hybrid, CMake).
+  Prebuilt binaries and the Docker image already include this toolchain.
 
-This feature is not enabled by default. The PR #55 correctness, FFI/security, portability, production-path benchmark and 1.5x median-and-p95 gates have been reviewed and are green on the final head; the fuzz-harness gates are green and the two four-hour soak verdicts are pending (they must be executed and confirmed on the exact SHA that gets merged; the maintainer does this before merge). The production-path benchmark evidence is linked in [`NATIVE_BACKEND_PRODUCTION_WIRING.md`](NATIVE_BACKEND_PRODUCTION_WIRING.md) and the gate re-runs on every PR head through the Native Backend Gate. The feature remains opt-in: it is not enabled in the CLI, the server or published SDK build profiles, and production readiness is still not claimed — the Phase 21 independent external audit remains open. The isolated backend benchmark is not a substitute for measuring production call paths; the production-path benchmark evidence is recorded in the PR #55 master-checklist comment.
+`native-backend-portable` forces the backend's portable C implementation
+(no assembly) for evaluation; it is not the same as the RustCrypto
+fallback.
 
-## Known limitations
+## Behaviour
 
-- **AArch64**: the native assembly path (including any NEON specialization) is not enabled on AArch64; AArch64 hosts run the backend's portable C path, which is functionally tested. No AArch64 performance numbers are claimed or measured here.
-- **Unsupported targets**: when the feature is off, every target uses RustCrypto exactly as before. When the feature is on, non-x86-64 or non-Linux targets build the backend's portable C path; the x86-64 assembly path is runtime-dispatched and safely falls back to portable C when AVX2/BMI2 are unavailable.
-- **Valgrind harness limitation**: the constant-time harness is one contributing assurance signal, not a complete constant-time proof (see [`NATIVE_BACKEND.md`](NATIVE_BACKEND.md)).
-- **No FIPS 140-3 validation and no PCT** is run, matching the non-FIPS AWS-LC comparator build.
-- **ML-DSA determinism**: native signing is hedged with fresh OS randomness; signatures are not byte-for-byte deterministic.
+- Routes ML-KEM-768/1024 encapsulation/decapsulation (including the
+  hybrid constructions) and ML-DSA-65 signing/verification through the
+  native backend. ML-KEM-512, ML-DSA-44/87 and all other primitives remain
+  on their existing implementation.
+- Public Rust API shapes and serialized key/ciphertext/signature formats
+  are unchanged; cross-configuration compatibility (native ↔ RustCrypto)
+  is covered by the cross-config envelope/vault tests in the Native
+  Backend Gate workflow.
+- `backend_info()` / `nexusq backend` / C ABI report `native` with
+  `experimental=false` for the default build and `rustcrypto` for the
+  fallback. Selection is compile-time only; there is no runtime switch.
+- ML-DSA native signing is hedged with fresh OS randomness; do not assume
+  signatures are byte-for-byte deterministic.
+- Licensing: binaries containing the backend include Apache-2.0-only code
+  (`sha3_keccak_f1600.S`); ship `vendor/s2n-bignum/LICENSE` and `NOTICE`
+  with redistributed binaries. The backend crate declares `Apache-2.0`.
+
+## Evidence and limitations
+
+- Differential tests against RustCrypto, upstream KAT/ACVP suites,
+  constant-time harness, and the official 1.5× median-and-p95 benchmark
+  gate vs AWS-LC: see [`NATIVE_BACKEND.md`](NATIVE_BACKEND.md). The
+  remaining Zen 3 ML-KEM median gap (~7–14 %) is documented there.
+- **Assembly paths**: x86-64 Linux (AVX2/BMI2 runtime dispatch, portable C
+  otherwise) and AArch64 Linux/Android. Other targets build the portable
+  C path. No per-target performance claim is made beyond the measured
+  hosted-runner evidence.
+- **Valgrind harness limitation**: one contributing assurance signal, not
+  a complete constant-time proof.
+- **No FIPS 140-3 validation and no PCT** is run, matching the non-FIPS
+  AWS-LC comparator build.
+- The Phase 21 independent external audit remains open; making the
+  backend the default does not change that boundary.

@@ -24,7 +24,7 @@
 int main() {
     std::cout << "nexusq version: " << nexusq::version() << "\n";
     const auto provider = nexusq::backend_info();
-    if (provider.name.empty() || provider.native_available != (provider.name == "native-experimental") || provider.experimental != provider.native_available) {
+    if (provider.name.empty() || provider.native_available != (provider.name == "native") || provider.experimental) {
         std::cerr << "invalid backend metadata\n";
         return 1;
     }

@@ -172,7 +172,7 @@ Map<String, Object> backendInfo() {
   return {
     'name': name,
     'experimental': _backendExperimental() != 0,
-    'nativeAvailable': name == 'native-experimental'
+    'nativeAvailable': name == 'native'
   };
 }
 

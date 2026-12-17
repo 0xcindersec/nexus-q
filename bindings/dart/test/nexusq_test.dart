@@ -5,14 +5,14 @@ import 'package:test/test.dart';
 
 void main() {
   test('version is reported', () {
-    expect(version(), startsWith('4.1.2'));
+    expect(version(), startsWith('4.2.0'));
   });
 
   test('backend metadata is consistent', () {
     final info = backendInfo();
     expect(info['name'], isNotNull);
-    expect(info['nativeAvailable'], info['name'] == 'native-experimental');
-    expect(info['experimental'], info['nativeAvailable']);
+    expect(info['nativeAvailable'], info['name'] == 'native');
+    expect(info['experimental'], false);
   });
 
   test('vault create round trip', () {
@@ -22,7 +22,7 @@ void main() {
     final vault = Vault.create(path, 'dart-test', label: 'dart-test');
     expect(File(path).existsSync(), isTrue);
     expect(vault.path, path);
-    expect(vault.formatVersion, 1);
+    expect(vault.formatVersion, 2);
   });
 
   test('vault create without label', () {
@@ -30,7 +30,7 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     final path = '${dir.path}${Platform.pathSeparator}vault.nqv';
     final vault = Vault.create(path, 'dart-test');
-    expect(vault.formatVersion, 1);
+    expect(vault.formatVersion, 2);
   });
 
   test('failures carry library messages', () {

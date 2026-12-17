@@ -7,10 +7,10 @@ func TestBackendInfoIsConsistent(t *testing.T) {
 	if info.Name == "" {
 		t.Fatal("backend name must not be empty")
 	}
-	if info.NativeAvailable != (info.Name == "native-experimental") {
+	if info.NativeAvailable != (info.Name == "native") {
 		t.Fatalf("inconsistent backend info: %+v", info)
 	}
-	if info.Experimental != info.NativeAvailable {
+	if info.Experimental {
 		t.Fatalf("inconsistent experimental flag: %+v", info)
 	}
 }

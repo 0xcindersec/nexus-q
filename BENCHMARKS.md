@@ -58,6 +58,20 @@ These numbers are the **v1 optimization baseline**, not a claim of superiority. 
 
 The full raw measurements remain available as CI artifacts from the final Arena run.
 
+### Native backend default (#245): gap closed or documented
+
+The 2–4× gap above was the pure-Rust baseline. The native backend
+(vendored mlkem-native/mldsa-native, the AWS-LC arithmetic core) is now the
+default provider for ML-KEM-768/1024 and ML-DSA-65 in core, CLI and server,
+with a `--no-default-features` RustCrypto fallback. Against AWS-LC under the
+unmodified official 1.5× median-and-p95 gate, measured median ratios are
+roughly 1.00–1.14 on Zen 3 and 0.98–1.11 on Zen 4/5 across the nine
+operations (ML-DSA-65 sign is faster than AWS-LC); the remaining Zen 3
+ML-KEM median gap of about 7–14 % is documented, not hidden. Full tables,
+replica verdicts and the A/A gate-reliability control:
+[`docs/performance/NATIVE_BACKEND.md`](docs/performance/NATIVE_BACKEND.md).
+These are hosted-runner measurements, not universal performance claims.
+
 ## V3 controlled V1/V3 comparison (hosted CI, 2026-10-09)
 
 Source: archived raw Arena JSONL from run [37918298351](https://github.com/lecodev-26/nexus-q/actions/runs/37918298351) and paired forensic analysis in [`arena/results/issue-41-v1-v3-latency-root-cause.md`](arena/results/issue-41-v1-v3-latency-root-cause.md). The controlled comparison used 10 randomized alternating rounds for the common operations. Values below are median paired percentage changes (V3 relative to V1), not absolute latency claims.

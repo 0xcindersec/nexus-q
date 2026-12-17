@@ -1,4 +1,4 @@
-name: SDK RustCrypto runtime artifacts
+name: SDK native runtime artifacts
 
 on:
   workflow_dispatch:
@@ -64,7 +64,7 @@ jobs:
   build-runtime:
     needs: detect-changes
     if: needs.detect-changes.outputs.docs_only != 'true'
-    name: Build ${{ matrix.target }} RustCrypto SDK runtime
+    name: Build ${{ matrix.target }} native SDK runtime
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -111,7 +111,7 @@ jobs:
           runtime.nexusq_backend_is_experimental.restype = ctypes.c_uint8
           name = runtime.nexusq_backend_name().decode("ascii")
           experimental = runtime.nexusq_backend_is_experimental()
-          assert name == "rustcrypto", name
+          assert name == "native", name
           assert experimental == 0, experimental
           print({"pqc_backend": name, "experimental": experimental, "library": str(library)})
           PY
@@ -137,8 +137,8 @@ jobs:
               "target": "${{ matrix.target }}",
               "library": "lib/${{ matrix.library }}",
               "header": "include/nexusq.h",
-              "provider": "rustcrypto",
-              "default_provider": "rustcrypto",
+              "provider": "native",
+              "default_provider": "native",
               "experimental": False,
               "feature": "default",
               "automatic_runtime_download": True,

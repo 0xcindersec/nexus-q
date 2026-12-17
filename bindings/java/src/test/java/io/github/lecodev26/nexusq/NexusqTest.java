@@ -14,15 +14,15 @@ class NexusqTest {
 
     @Test
     void versionIsReported() {
-        assertTrue(Nexusq.version().startsWith("4.1.2"));
+        assertTrue(Nexusq.version().startsWith("4.2.0"));
     }
 
     @Test
     void backendMetadataIsConsistent() {
         Nexusq.BackendInfo info = Nexusq.backendInfo();
         assertNotNull(info.name());
-        assertEquals(info.nativeAvailable(), info.name().equals("native-experimental"));
-        assertEquals(info.experimental(), info.nativeAvailable());
+        assertEquals(info.nativeAvailable(), info.name().equals("native"));
+        assertEquals(info.experimental(), false);
     }
 
     @Test
@@ -31,14 +31,14 @@ class NexusqTest {
         Nexusq.Vault vault = Nexusq.Vault.create(path.toString(), "java-test", "java-smoke");
         assertTrue(Files.exists(path));
         assertEquals(path.toString(), vault.path);
-        assertEquals(1, vault.formatVersion);
+        assertEquals(2, vault.formatVersion);
     }
 
     @Test
     void vaultCreateWithoutLabel(@TempDir Path dir) {
         Path path = dir.resolve("vault.nqv");
         Nexusq.Vault vault = Nexusq.Vault.create(path.toString(), "java-test", null);
-        assertEquals(1, vault.formatVersion);
+        assertEquals(2, vault.formatVersion);
     }
 
     @Test

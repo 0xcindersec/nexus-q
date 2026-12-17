@@ -14,8 +14,8 @@ fun main() {
     println("nexusq version: ${Nexusq.version()}")
     val provider = Nexusq.backendInfo()
     check(provider.name.isNotBlank()) { "backend name must not be empty" }
-    check(provider.nativeAvailable == (provider.name == "native-experimental")) { "inconsistent backend metadata" }
-    check(provider.experimental == provider.nativeAvailable) { "inconsistent experimental flag" }
+    check(provider.nativeAvailable == (provider.name == "native")) { "inconsistent backend metadata" }
+    check(!provider.experimental) { "inconsistent experimental flag" }
     println("crypto backend: ${provider.name}")
 
     val dir = Files.createTempDirectory("nexusq_kotlin_smoke_")
@@ -24,7 +24,7 @@ fun main() {
     val vault = Nexusq.Vault.create(path.toString(), "kotlin-test", "kotlin-smoke")
     check(Files.exists(path)) { "vault file was not created" }
     check(vault.path == path.toString()) { "vault.path does not match input" }
-    check(vault.formatVersion == 1) { "format_version must be 1, got ${vault.formatVersion}" }
+    check(vault.formatVersion == 2) { "format_version must be 2, got ${vault.formatVersion}" }
     println("vault created at ${vault.path}")
     println("vault format version: ${vault.formatVersion}")
 

@@ -144,7 +144,7 @@ public final class Nexusq {
     /** Reports the provider compiled into the loaded library; this does not switch providers. */
     public static BackendInfo backendInfo() {
         String name = C.nexusq_backend_name();
-        return new BackendInfo(name, C.nexusq_backend_is_experimental() != 0, name.equals("native-experimental"));
+        return new BackendInfo(name, C.nexusq_backend_is_experimental() != 0, name.equals("native"));
     }
 
     public static final class BackendInfo {

@@ -115,7 +115,7 @@ final class Nexusq
         return [
             'name' => $name,
             'experimental' => $ffi->nexusq_backend_is_experimental() !== 0,
-            'native_available' => $name === 'native-experimental',
+            'native_available' => $name === 'native',
         ];
     }
 

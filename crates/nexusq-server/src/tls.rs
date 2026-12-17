@@ -898,7 +898,6 @@ BWkiBYnQxPvVTyBRD3UXbBgkkRnXNtG3viwRAmD7cUXcnSUKmcp9
         use nexusq_x509::x509_cert::TbsCertificate;
         use nexusq_x509::x509_cert::builder::profile::BuilderProfile;
         use nexusq_x509::x509_cert::der::Encode;
-        use nexusq_x509::x509_cert::der::pem::LineEnding;
         use nexusq_x509::x509_cert::ext::pkix::SubjectAltName;
         use nexusq_x509::x509_cert::ext::pkix::name::GeneralName;
         use nexusq_x509::x509_cert::ext::pkix::{
@@ -995,11 +994,22 @@ BWkiBYnQxPvVTyBRD3UXbBgkkRnXNtG3viwRAmD7cUXcnSUKmcp9
             nexusq_x509::certificate_to_pem(&pq).unwrap(),
         )
         .unwrap();
-        std::fs::write(
-            dir.join("pq-key.pem"),
-            ml_key.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes(),
-        )
-        .unwrap();
+        // PEM-armor the PKCS#8 DER directly: the `pem` feature of the
+        // pkcs8 crate is not enabled in the RustCrypto fallback build,
+        // so `to_pkcs8_pem` is unavailable there.
+        let pq_key_pem = {
+            use base64::Engine as _;
+            let der = ml_key.to_pkcs8_der().unwrap();
+            let encoded = base64::engine::general_purpose::STANDARD.encode(der.as_bytes());
+            let mut pem = String::from("-----BEGIN PRIVATE KEY-----\n");
+            for chunk in encoded.as_bytes().chunks(64) {
+                pem.push_str(core::str::from_utf8(chunk).unwrap());
+                pem.push('\n');
+            }
+            pem.push_str("-----END PRIVATE KEY-----\n");
+            pem
+        };
+        std::fs::write(dir.join("pq-key.pem"), pq_key_pem.as_bytes()).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

@@ -14,7 +14,7 @@ native-backend-portable = ["nexusq-core/native-backend-portable"]
 experimental-kernels = ["ml-dsa/experimental-kernels", "ml-kem/experimental-kernels"]
 
 [dependencies]
-nexusq-core = { path = "../../../crates/nexusq-core" }
+nexusq-core = { path = "../../../crates/nexusq-core", default-features = false }
 ml-dsa = { version = "0.1.1", features = ["nexusq-kernels"] }
 ml-kem = "0.3.2"
 serde_json = "1"

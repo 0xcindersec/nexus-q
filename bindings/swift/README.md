@@ -10,7 +10,7 @@ It does not reimplement anything: every call goes through `libnexusq`.
 ## Requirements
 
 - Swift 5.9 or newer on macOS 12+.
-- Published releases automatically download the version-matched RustCrypto
+- Published releases automatically download the version-matched native (default provider)
   runtime and verify its SHA-256 checksum on macOS ARM64. The runtime is cached
   under `~/.cache/nexusq/<version>/<runtime-asset>`; Rust is not required.
 - macOS Intel and non-Apple targets are not currently supported by the prebuilt

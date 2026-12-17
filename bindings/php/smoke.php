@@ -11,7 +11,7 @@ try {
 
     printf("nexusq version: %s\n", Nexusq::version());
     $provider = Nexusq::backendInfo();
-    if ($provider['name'] === '' || $provider['native_available'] !== ($provider['name'] === 'native-experimental') || $provider['experimental'] !== $provider['native_available']) {
+    if ($provider['name'] === '' || $provider['native_available'] !== ($provider['name'] === 'native') || $provider['experimental'] !== false) {
         throw new RuntimeException('inconsistent backend metadata');
     }
     printf("PQC backend: %s\n", $provider['name']);

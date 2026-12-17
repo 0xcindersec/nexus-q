@@ -14,12 +14,12 @@ repository.workspace = true
 readme = "README.md"
 
 [features]
-default = []
+default = ["native-backend"]
 native-backend = ["nexusq-core/native-backend"]
 native-backend-portable = ["nexusq-core/native-backend-portable"]
 
 [dependencies]
-nexusq-core = { path = "../nexusq-core", version = "4.2.0" }
+nexusq-core = { path = "../nexusq-core", version = "4.2.0", default-features = false }
 nexusq-kernels = { version = "4.2.0" }
 nexusq_ml_kem = { package = "nexusq-ml-kem", path = "../nexusq-ml-kem", version = "4.2.0" }
 nexusq_ml_dsa = { package = "nexusq-ml-dsa", path = "../nexusq-ml-dsa", version = "4.2.0" }

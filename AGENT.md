@@ -29,7 +29,7 @@ Do not infer that every package, binding, published artifact, target platform, o
 
 NEXUS-Q is security-sensitive software. The repository does **not** claim production readiness, an independent external security audit, FIPS validation, Common Criteria certification, or formal verification. Automated tests, CI success, fuzzing, benchmark results, package publication, and security documentation are useful evidence, but none is equivalent to an independent audit or certification.
 
-The native backend is experimental and opt-in. RustCrypto remains the default path. Scalar/reference kernels must not be described as externally audited unless verifiable independent audit evidence is added. Do not silently enable experimental backends in default builds, CLI, server, or SDKs.
+The native backend is the default provider since #245 (`native-backend` default feature in core, CLI, server, C ABI, metacrate); `--no-default-features` is the RustCrypto fallback, required on wasm32 and kept by default in the Python binding. Scalar/reference kernels must not be described as externally audited unless verifiable independent audit evidence is added. Do not silently change backend defaults in builds, CLI, server, or SDKs.
 
 Hardware-provider abstractions do not by themselves provide hardware isolation. Do not claim TPM, HSM, Secure Element, enclave, or hardware-backed guarantees unless a concrete provider is implemented, supported, tested, and documented for the specific deployment.
 

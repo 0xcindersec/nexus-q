@@ -14,8 +14,11 @@ categories = ["cryptography"]
 repository.workspace = true
 
 [features]
-default = []
-# Experimental native ML-KEM/ML-DSA implementation. Explicit opt-in only.
+# The native ML-KEM/ML-DSA backend is the default path (#245). Build with
+# `--no-default-features` (or `default-features = false`) for the pure-Rust
+# RustCrypto fallback, which is also required on targets without a C
+# toolchain or assembly support (e.g. wasm32, where nexusq-wasm opts out).
+default = ["native-backend"]
 native-backend = ["dep:nexusq-native-backend", "dep:aws-lc-rs"]
 # Exercises the same API using the backend's portable C implementation only.
 native-backend-portable = ["native-backend", "nexusq-native-backend/portable-only"]

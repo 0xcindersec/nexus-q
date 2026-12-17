@@ -31,10 +31,9 @@ with stricter supply-chain requirements should verify GitHub build provenance
 and release policy independently. A compromised release account or build
 runner remains in scope as a supply-chain risk.
 
-Ordinary SDK runtime artifacts use the default RustCrypto provider and must
-report `experimental=false`. Experimental native-backend artifacts are produced
-by a separate CI workflow and must not be silently substituted into normal SDK
-packages. The native backend remains opt-in and unaudited; runtime availability
+SDK runtime artifacts use the default native provider since #245 and report
+`experimental=false`; `--no-default-features` builds use the RustCrypto
+fallback. The native backend remains unaudited; runtime availability
 is not a claim of security certification, production readiness, or FIPS
 validation.
 
