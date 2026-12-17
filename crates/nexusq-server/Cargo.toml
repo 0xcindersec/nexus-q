@@ -44,7 +44,7 @@ base64 = { workspace = true }
 subtle = { workspace = true }
 
 [dev-dependencies]
-ed25519-dalek = { workspace = true, features = ["pkcs8"] }
+ed25519-dalek = { workspace = true, features = ["pkcs8", "alloc"] }
 rcgen = { version = "0.14", features = ["aws_lc_rs"] }
 # tokio-rustls is only used by the integration tests in main.rs (the TLS
 # test client); axum-server brings it in as a transitive dependency for
