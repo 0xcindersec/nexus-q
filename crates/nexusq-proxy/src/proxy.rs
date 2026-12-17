@@ -48,6 +48,36 @@ pub fn connection_log_line(
     }
 }
 
+fn load_tls(config: &ProxyConfig) -> Result<std::sync::Arc<rustls::ServerConfig>, ProxyError> {
+    match (&config.pq_cert_path, &config.pq_key_path) {
+        (Some(pq_cert), Some(pq_key)) => Ok(tls::load_dual_tls_config(
+            &config.cert_path,
+            &config.key_path,
+            pq_cert,
+            pq_key,
+            config.hybrid_only,
+            config.cert_mode,
+        )?),
+        (None, None) => {
+            if config.cert_mode != tls::CertificateMode::Classical {
+                return Err(tls::TlsError::InvalidDualPair(
+                    "dual certificate mode requires --pq-cert and --pq-key".into(),
+                )
+                .into());
+            }
+            Ok(tls::load_tls_config(
+                &config.cert_path,
+                &config.key_path,
+                config.hybrid_only,
+            )?)
+        }
+        _ => Err(tls::TlsError::InvalidDualPair(
+            "--pq-cert and --pq-key must be set together".into(),
+        )
+        .into()),
+    }
+}
+
 /// Validate configuration (TLS material loads, upstream resolves to
 /// allowed addresses only) and serve until the listener fails.
 /// Validation happens before binding so misconfiguration fails fast.
@@ -66,7 +96,7 @@ pub async fn run(config: ProxyConfig) -> Result<(), ProxyError> {
 pub async fn bind(config: &ProxyConfig) -> Result<TcpListener, ProxyError> {
     // Fail fast: cert/key must load and the upstream must resolve
     // exclusively to allowed addresses before we accept anyone.
-    tls::load_tls_config(&config.cert_path, &config.key_path, config.hybrid_only)?;
+    load_tls(config)?;
     upstream::resolve_validated(
         &config.upstream,
         &config.allow_upstream,
@@ -83,7 +113,7 @@ pub async fn bind(config: &ProxyConfig) -> Result<TcpListener, ProxyError> {
 
 /// Serve on an already-bound listener (used by tests with port 0).
 pub async fn serve(listener: TcpListener, config: ProxyConfig) -> Result<(), ProxyError> {
-    let tls_config = tls::load_tls_config(&config.cert_path, &config.key_path, config.hybrid_only)?;
+    let tls_config = load_tls(&config)?;
     let acceptor = TlsAcceptor::from(tls_config);
     let config = Arc::new(config);
     let permits = Arc::new(Semaphore::new(config.limits.max_connections));

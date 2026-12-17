@@ -60,6 +60,8 @@ untrusted clients can reach directly.
 | `--cert` | `NEXUSQ_PROXY_CERT` | — (required) | Certificate chain PEM, operator-supplied |
 | `--key` | `NEXUSQ_PROXY_KEY` | — (required) | Private key PEM; Unix mode must be `0400`/`0600` |
 | `--hybrid-only` | `NEXUSQ_PROXY_HYBRID_ONLY` | off | Fail-closed hybrid-only mode (below) |
+| `--pq-cert` / `--pq-key` | `NEXUSQ_PROXY_PQ_CERT` / `NEXUSQ_PROXY_PQ_KEY` | — | RFC 9763 related ML-DSA pair for dual mode |
+| `--cert-mode` | `NEXUSQ_PROXY_CERT_MODE` | `dual-prefer-pq` with PQ pair | `classical`, `dual-prefer-pq` or `dual-pq-only` |
 | `--log-peer-ip` | `NEXUSQ_PROXY_LOG_PEER_IP` | off | Log full client IP (personal data; see Log privacy) |
 | `--allow-upstream <cidr>` | `NEXUSQ_PROXY_ALLOW_UPSTREAM` | — | Restrict upstream to these CIDRs, repeatable (see SSRF) |
 
@@ -69,8 +71,10 @@ material is never logged. On Windows there is no ACL check — restrict
 the key file with ACLs so only the service identity can read it.
 Leaf-certificate validation matches `nexusq-server`: Ed25519, ECDSA
 P-256/P-384 only (other curves such as P-521/secp256k1 rejected), or
-RSA ≥ 2048 bits; ML-DSA certificates are rejected in v1 because no
-standard client can verify them yet.
+RSA ≥ 2048 bits. An ML-DSA certificate is accepted only as the
+post-quantum half of a verified RFC 9763 dual pair (see
+`docs/CERTIFICATES.md`); `dual-pq-only` aborts handshakes from clients
+that do not offer the ML-DSA signature scheme instead of downgrading.
 
 ## TLS behaviour
 

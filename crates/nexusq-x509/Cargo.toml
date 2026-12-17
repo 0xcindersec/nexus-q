@@ -16,7 +16,7 @@ exclude = ["interop/**"]
 ml_dsa = { package = "nexusq-ml-dsa", path = "../nexusq-ml-dsa", version = "4.2.0", features = ["pkcs8", "getrandom", "zeroize"] }
 slh_dsa = { package = "slh-dsa", version = "0.2.0-rc.5" }
 ed25519-dalek = { workspace = true, optional = true }
-sha2 = { workspace = true, optional = true }
+sha2 = { workspace = true }
 rand = { version = "0.10", optional = true }
 der = { version = "0.8", features = ["pem"] }
 x509-cert = { version = "0.3.0", features = ["builder", "signature", "pem"] }
@@ -26,12 +26,15 @@ thiserror = { workspace = true }
 
 [features]
 default = []
-# Draft-only composite ML-DSA-65 + Ed25519 profile. Do not use as a stable standard profile.
-experimental-composite = ["dep:ed25519-dalek", "dep:sha2", "dep:rand"]
+# RFC 10073 composite ML-DSA-65 + Ed25519 profile (id-MLDSA65-Ed25519-SHA512).
+composite = ["dep:ed25519-dalek", "dep:rand"]
+# Backwards-compatible alias from the draft period.
+experimental-composite = ["composite"]
 
 [dev-dependencies]
 rand = "0.10"
+ed25519-dalek = { workspace = true, features = ["pkcs8", "alloc"] }
 
 [[example]]
 name = "issue_composite_root"
-required-features = ["experimental-composite"]
+required-features = ["composite"]

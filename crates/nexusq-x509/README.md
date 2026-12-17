@@ -9,7 +9,8 @@ RFC 5280 X.509 certificate issuance using NexusQ's post-quantum signature implem
 - ML-DSA-65 subordinate CA certificates signed by a separate ML-DSA-65 issuer key.
 - A generic `issue_certificate` entry point for custom RFC 5280 profiles and signers that implement the compatible `signature` / SPKI traits.
 - `RevocationUrls` and `issue_ml_dsa_subordinate_ca_with_revocation_urls` to advertise HTTPS OCSP and CRL locations in Authority Information Access and CRL Distribution Points extensions.
-- An opt-in `experimental-composite` feature for the ML-DSA-65 + Ed25519 profile (OID `1.3.6.1.5.5.7.6.48`). The profile originated in LAMPS draft-19 and is now covered by RFC 10073, a Proposed Standard; the NEXUS-Q implementation remains experimental and RFC 10073 conformance/interoperability must be verified for each verifier.
+- An opt-in `composite` feature (alias `experimental-composite`) implementing the RFC 10073 `id-MLDSA65-Ed25519-SHA512` profile (OID `1.3.6.1.5.5.7.6.48`): both components must verify, parameters absent, strict SPKI extraction and certificate-signature verification helpers.
+- RFC 9763 dual-certificate support (`dual` module): `RelatedCertificate` extension encoding and fail-closed pair verification (identical subject/SAN, digest binding, end-entity, usage subset). See `docs/CERTIFICATES.md` in the repository.
 - Tests for DER and PEM round trips, valid signatures, malformed input, and modified signatures.
 
 The `x509-cert` builder supplies the certificate structure, CA extensions, and ASN.1 encoding. ML-DSA algorithm identifiers follow [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html); SLH-DSA identifiers follow [RFC 9909](https://www.rfc-editor.org/rfc/rfc9909.html).
@@ -42,10 +43,10 @@ Local tests cover DER/PEM parsing, signature verification, malformed inputs, and
 
 - OpenSSL 3.5.9 verifies the self-signed ML-DSA-65 and SLH-DSA roots.
 - Bouncy Castle 1.86 verifies the self-signed ML-DSA-65 and SLH-DSA roots.
-- Bouncy Castle 1.86 verifies the experimental composite ML-DSA-65 + Ed25519 root.
+- Bouncy Castle 1.86 verifies the composite ML-DSA-65 + Ed25519 root.
 - OpenSSL 3.5.9 does not recognize the composite public-key algorithm; that profile remains feature-gated and is not broadly interoperable.
 
-ML-DSA algorithm identifiers follow [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html); SLH-DSA identifiers follow [RFC 9909](https://www.rfc-editor.org/rfc/rfc9909.html). Composite ML-DSA for X.509 is specified by [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html), a Proposed Standard. The experimental NEXUS-Q profile was implemented from LAMPS draft-19; publication of RFC 10073 does not by itself establish implementation conformance. Its feature is disabled by default.
+- ML-DSA algorithm identifiers follow [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html); SLH-DSA identifiers follow [RFC 9909](https://www.rfc-editor.org/rfc/rfc9909.html); composite ML-DSA follows [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) and related certificates [RFC 9763](https://www.rfc-editor.org/rfc/rfc9763.html). The composite feature is disabled by default because ecosystem support is narrow, not because the profile is a draft.
 
 ## Security notes
 

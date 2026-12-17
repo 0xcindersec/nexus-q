@@ -68,6 +68,9 @@ struct ServerConfig {
     trusted_proxy_ips: std::collections::HashSet<IpAddr>,
     tls_cert_file: Option<PathBuf>,
     tls_key_file: Option<PathBuf>,
+    tls_pq_cert_file: Option<PathBuf>,
+    tls_pq_key_file: Option<PathBuf>,
+    tls_cert_mode: tls::CertificateMode,
 }
 
 impl ServerConfig {
@@ -103,6 +106,35 @@ impl ServerConfig {
         let tls_cert_file = env::var_os("NEXUSQ_TLS_CERT_FILE").map(PathBuf::from);
         let tls_key_file = env::var_os("NEXUSQ_TLS_KEY_FILE").map(PathBuf::from);
         let tls_configured = tls_pair_configured(&tls_cert_file, &tls_key_file)?;
+        let tls_pq_cert_file = env::var_os("NEXUSQ_TLS_PQ_CERT_FILE").map(PathBuf::from);
+        let tls_pq_key_file = env::var_os("NEXUSQ_TLS_PQ_KEY_FILE").map(PathBuf::from);
+        let pq_configured =
+            tls_pair_configured(&tls_pq_cert_file, &tls_pq_key_file).map_err(|_| {
+                std::io::Error::other(
+                    "NEXUSQ_TLS_PQ_CERT_FILE and NEXUSQ_TLS_PQ_KEY_FILE must be set together",
+                )
+            })?;
+        let tls_cert_mode = match env::var("NEXUSQ_TLS_CERT_MODE") {
+            Ok(value) => tls::CertificateMode::parse(&value).ok_or_else(|| {
+                std::io::Error::other(
+                    "NEXUSQ_TLS_CERT_MODE must be classical, dual-prefer-pq or dual-pq-only",
+                )
+            })?,
+            Err(_) if pq_configured => tls::CertificateMode::DualPreferPq,
+            Err(_) => tls::CertificateMode::Classical,
+        };
+        if tls_cert_mode != tls::CertificateMode::Classical && !pq_configured {
+            return Err(std::io::Error::other(
+                "dual certificate mode requires NEXUSQ_TLS_PQ_CERT_FILE and NEXUSQ_TLS_PQ_KEY_FILE",
+            )
+            .into());
+        }
+        if pq_configured && !tls_configured {
+            return Err(std::io::Error::other(
+                "post-quantum TLS certificate requires the classical NEXUSQ_TLS_CERT_FILE pair",
+            )
+            .into());
+        }
         check_bind_guard(
             addr,
             tls_configured,
@@ -120,6 +152,9 @@ impl ServerConfig {
             trusted_proxy_ips,
             tls_cert_file,
             tls_key_file,
+            tls_pq_cert_file,
+            tls_pq_key_file,
+            tls_cert_mode,
         })
     }
 }
@@ -425,16 +460,20 @@ async fn main() -> StdResult<(), Box<dyn std::error::Error>> {
     let config = ServerConfig::from_env()?;
     // Fail fast on TLS problems before opening the vault.
     let tls = if config.tls_enabled() {
-        Some(tls::load_tls_config(
-            config
-                .tls_cert_file
-                .as_ref()
-                .expect("TLS enabled implies cert file"),
-            config
-                .tls_key_file
-                .as_ref()
-                .expect("TLS enabled implies key file"),
-        )?)
+        let cert = config
+            .tls_cert_file
+            .as_ref()
+            .expect("TLS enabled implies cert file");
+        let key = config
+            .tls_key_file
+            .as_ref()
+            .expect("TLS enabled implies key file");
+        Some(match (&config.tls_pq_cert_file, &config.tls_pq_key_file) {
+            (Some(pq_cert), Some(pq_key)) => {
+                tls::load_dual_tls_config(cert, key, pq_cert, pq_key, config.tls_cert_mode)?
+            }
+            _ => tls::load_tls_config(cert, key)?,
+        })
     } else {
         None
     };

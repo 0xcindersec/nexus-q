@@ -85,6 +85,20 @@ jobs:
           submodules: recursive
       - name: Install Debian archive keyring for verified apt metadata
         run: |
+          # The runner image preconfigures Microsoft's apt repository,
+          # which this job never uses (debian-archive-keyring comes
+          # from the Ubuntu archive). It returned HTTP 403 for the
+          # ubuntu/26.04 "resolute" suite on 2026-12-17, failing
+          # apt-get update before anything was installed. Remove
+          # only that unused third-party source, explicitly and
+          # logged; apt-get update still fails hard if the Ubuntu
+          # archive itself is unavailable or unsigned.
+          # (|| true: absence of the source is fine, nothing to remove)
+          grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ \
+            | while read -r src; do
+                echo "Removing unused runner apt source: $src"
+                sudo rm -f "$src"
+              done || true
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends debian-archive-keyring
           deploy/docker/apt-source-check.test.sh

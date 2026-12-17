@@ -19,7 +19,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &signer,
     )?;
     std::fs::write(&output, certificate_to_pem(&certificate)?)?;
-    println!("Wrote experimental draft composite ML-DSA-65 + Ed25519 root to {output}");
+    println!("Wrote RFC 10073 composite ML-DSA-65 + Ed25519 root to {output}");
     println!("The component private keys were generated in memory and were not exported.");
     Ok(())
 }

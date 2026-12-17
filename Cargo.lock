@@ -892,6 +892,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
 dependencies = [
+ "pkcs8",
  "signature",
 ]
 
@@ -904,6 +905,7 @@ dependencies = [
  "curve25519-dalek",
  "ed25519",
  "rand_core 0.10.1",
+ "serde",
  "sha2",
  "signature",
  "subtle",
@@ -1960,6 +1962,7 @@ name = "nexusq-proxy"
 version = "4.2.0"
 dependencies = [
  "clap",
+ "nexusq-x509",
  "rcgen",
  "rustls",
  "rustls-pki-types",
@@ -1987,6 +1990,7 @@ dependencies = [
  "axum",
  "axum-server",
  "base64 0.22.1",
+ "ed25519-dalek",
  "hex",
  "nexusq-core",
  "nexusq-x509",

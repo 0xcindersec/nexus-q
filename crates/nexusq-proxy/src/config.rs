@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::tls::CertificateMode;
 use crate::upstream::Cidr;
 
 /// Explicit limits. Every bound is deliberate and documented in
@@ -75,6 +76,13 @@ pub struct ProxyConfig {
     /// so a client that cannot negotiate it cannot connect. There is
     /// no silent classical fallback in this mode.
     pub hybrid_only: bool,
+    /// Optional RFC 9763 related ML-DSA certificate chain PEM for
+    /// dual-certificate mode (issue #243). Requires `pq_key_path`.
+    pub pq_cert_path: Option<PathBuf>,
+    /// Private key PEM for `pq_cert_path`. Never logged.
+    pub pq_key_path: Option<PathBuf>,
+    /// Certificate selection mode; classical by default.
+    pub cert_mode: CertificateMode,
     /// Optional restriction of upstream destinations to these CIDRs.
     /// Empty: any loopback/RFC 1918/unique-local address. Non-empty:
     /// only covered loopback/private addresses. Forbidden categories

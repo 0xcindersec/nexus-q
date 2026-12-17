@@ -37,6 +37,19 @@ struct Args {
     #[arg(long, env = "NEXUSQ_PROXY_HYBRID_ONLY")]
     hybrid_only: bool,
 
+    /// RFC 9763 related ML-DSA certificate chain PEM (dual mode).
+    #[arg(long = "pq-cert", env = "NEXUSQ_PROXY_PQ_CERT")]
+    pq_cert: Option<PathBuf>,
+
+    /// Private key PEM for --pq-cert. Mode must be exactly 0400 or 0600.
+    #[arg(long = "pq-key", env = "NEXUSQ_PROXY_PQ_KEY")]
+    pq_key: Option<PathBuf>,
+
+    /// Certificate mode: classical, dual-prefer-pq or dual-pq-only.
+    /// Defaults to dual-prefer-pq when --pq-cert/--pq-key are set.
+    #[arg(long = "cert-mode", env = "NEXUSQ_PROXY_CERT_MODE")]
+    cert_mode: Option<String>,
+
     /// Log the full client IP per connection. Off by default: logs
     /// then contain only connection ID, TLS group and classification.
     /// Client IPs are personal data; enable only if you need them and
@@ -67,6 +80,18 @@ async fn main() -> std::process::ExitCode {
         cert_path: args.cert,
         key_path: args.key,
         hybrid_only: args.hybrid_only,
+        cert_mode: match &args.cert_mode {
+            Some(value) => nexusq_proxy::tls::CertificateMode::parse(value).unwrap_or_else(|| {
+                eprintln!(
+                    "nexusq-proxy: --cert-mode must be classical, dual-prefer-pq or dual-pq-only"
+                );
+                std::process::exit(2);
+            }),
+            None if args.pq_cert.is_some() => nexusq_proxy::tls::CertificateMode::DualPreferPq,
+            None => nexusq_proxy::tls::CertificateMode::Classical,
+        },
+        pq_cert_path: args.pq_cert,
+        pq_key_path: args.pq_key,
         log_peer_ip: args.log_peer_ip,
         allow_upstream: args.allow_upstream,
         limits: Limits::default(),

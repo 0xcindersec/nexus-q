@@ -56,8 +56,12 @@ and `NEXUSQ_TLS_KEY_FILE` are set (issue #236). The handshake offers
 `X25519MLKEM768` first, then `X25519`, `SECP256R1`, `SECP384R1`, so
 classical clients still connect. Only TLS 1.3 is accepted; TLS 1.2-only
 clients are refused when TLS is on. The leaf certificate's public-key
-algorithm must be classical (Ed25519, EC P-256/P-384, or RSA-2048+); ML-DSA
-certificates are not accepted in v1, and EC certificates on any other curve
+algorithm must be classical (Ed25519, EC P-256/P-384, or RSA-2048+). An
+ML-DSA certificate is accepted only as the post-quantum half of an
+RFC 9763 dual pair (`NEXUSQ_TLS_PQ_CERT_FILE`/`NEXUSQ_TLS_PQ_KEY_FILE`,
+optional `NEXUSQ_TLS_CERT_MODE=classical|dual-prefer-pq|dual-pq-only`;
+see `docs/CERTIFICATES.md`); a lone ML-DSA or RFC 10073 composite
+certificate is rejected. EC certificates on any other curve
 (P-521, secp256k1, ...) are rejected as well. The private key file
 must be readable only by the server owner. On Unix the server checks the
 file mode (0600/0400) and refuses to start otherwise; on Windows the
@@ -82,8 +86,9 @@ proxy); without either, startup is refused. TLS stays off by default:
 loopback deployments are unchanged (plain HTTP on loopback).
 
 The server reports its TLS state in `/health` / `/v1/health` (the `tls`
-object: `enabled`, `version`, `kx_groups`, and the leaf certificate
-SHA-256 fingerprint `cert_sha256`).
+object: `enabled`, `version`, `kx_groups`, the leaf certificate
+SHA-256 fingerprint `cert_sha256`, and in dual mode `cert_mode` plus
+`pq_cert_sha256`).
 
 The direct server currently implements bearer authentication. Native mTLS,
 signed-challenge authentication and Unix-domain-socket transport remain future

@@ -5,10 +5,14 @@
 //! * In-process termination with `axum-server` + `rustls` (aws-lc-rs provider).
 //!   The manual `tokio-rustls` accept loop is only a fallback and is not used.
 //! * TLS 1.3 only. TLS 1.2-only clients cannot connect when TLS is on.
-//! * Classical certificates only (Ed25519, ECDSA P-256/P-384, RSA-2048+),
-//!   loaded from operator-supplied PEM files. ML-DSA certificates are
-//!   rejected here on purpose: no standard client can verify them yet, and
-//!   they are a follow-up, not part of this implementation. ECDSA
+//! * Classical certificates (Ed25519, ECDSA P-256/P-384, RSA-2048+)
+//!   loaded from operator-supplied PEM files, optionally paired with
+//!   an RFC 9763 related ML-DSA certificate for the same identity
+//!   (issue #243, [`load_dual_tls_config`]). A lone ML-DSA certificate
+//!   is still rejected: without the classical pair, existing clients
+//!   break. RFC 10073 composite certificates are rejected for TLS:
+//!   no TLS signature scheme exists for them and rustls cannot sign
+//!   with them. ECDSA
 //!   certificates on any other curve (P-521, secp256k1, ...) are rejected
 //!   explicitly: the named curve is checked, not just the key algorithm.
 //! * Key exchange groups pinned explicitly in code, hybrid first:
@@ -101,6 +105,13 @@ pub struct TlsInfo {
     /// SHA-256 fingerprint (hex) of the leaf certificate. Never key material.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cert_sha256: Option<String>,
+    /// Certificate selection mode (`classical`, `dual-prefer-pq`,
+    /// `dual-pq-only`) when TLS is enabled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cert_mode: Option<&'static str>,
+    /// SHA-256 fingerprint (hex) of the post-quantum leaf, dual mode only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pq_cert_sha256: Option<String>,
 }
 
 impl TlsInfo {
@@ -110,6 +121,8 @@ impl TlsInfo {
             version: None,
             kx_groups: Vec::new(),
             cert_sha256: None,
+            cert_mode: None,
+            pq_cert_sha256: None,
         }
     }
 
@@ -119,6 +132,8 @@ impl TlsInfo {
             version: Some("tls1.3"),
             kx_groups: KX_GROUP_NAMES.to_vec(),
             cert_sha256: Some(cert_sha256),
+            cert_mode: Some(CertificateMode::Classical.as_str()),
+            pq_cert_sha256: None,
         }
     }
 }
@@ -162,6 +177,12 @@ pub enum TlsError {
     RsaKeyTooSmall { bits: usize },
     #[error("private key does not match the server certificate")]
     KeyMismatch,
+    #[error(
+        "post-quantum certificate uses key algorithm {oid}; expected ML-DSA-44/65/87.          RFC 10073 composite certificates cannot be used for TLS yet: no TLS          signature scheme is registered for them"
+    )]
+    UnsupportedPqKeyAlgorithm { oid: String },
+    #[error("dual certificates are not a valid RFC 9763 related pair: {0}")]
+    InvalidDualPair(String),
     #[error("TLS configuration error: {0}")]
     Rustls(#[from] rustls::Error),
 }
@@ -222,6 +243,214 @@ pub fn load_tls_config(
 
     let fingerprint = hex::encode(Sha256::digest(certs[0].as_ref()));
     Ok((Arc::new(config), TlsInfo::enabled(fingerprint)))
+}
+
+/// Certificate selection policy for dual-certificate deployments
+/// (issue #243). The classical certificate keeps existing clients
+/// working; the post-quantum certificate is served only to clients
+/// that explicitly offer its ML-DSA signature scheme. There is no
+/// silent downgrade: `DualPqOnly` aborts the handshake for clients
+/// that do not offer the PQ scheme instead of serving classical.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CertificateMode {
+    /// Classical certificate only (previous behaviour).
+    #[default]
+    Classical,
+    /// Prefer the PQ certificate when the client offers its scheme;
+    /// otherwise serve the classical certificate.
+    DualPreferPq,
+    /// Serve only the PQ certificate; abort otherwise.
+    DualPqOnly,
+}
+
+impl CertificateMode {
+    /// Parse the operator-facing mode name.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "classical" => Some(Self::Classical),
+            "dual-prefer-pq" => Some(Self::DualPreferPq),
+            "dual-pq-only" => Some(Self::DualPqOnly),
+            _ => None,
+        }
+    }
+
+    /// Operator-facing mode name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Classical => "classical",
+            Self::DualPreferPq => "dual-prefer-pq",
+            Self::DualPqOnly => "dual-pq-only",
+        }
+    }
+}
+
+/// Which certificate of a dual pair to serve. Pure selection logic,
+/// separated from `ClientHello` so it is unit-testable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CertificateChoice {
+    Classical,
+    PostQuantum,
+}
+
+/// Select a certificate from the client's offered signature schemes.
+/// Returns `None` to abort the handshake (PQ-only mode and the client
+/// did not offer the PQ scheme): never a silent classical fallback.
+pub fn select_certificate(
+    mode: CertificateMode,
+    offered: &[rustls::SignatureScheme],
+    pq_scheme: rustls::SignatureScheme,
+) -> Option<CertificateChoice> {
+    match mode {
+        CertificateMode::Classical => Some(CertificateChoice::Classical),
+        CertificateMode::DualPreferPq => {
+            if offered.contains(&pq_scheme) {
+                Some(CertificateChoice::PostQuantum)
+            } else {
+                Some(CertificateChoice::Classical)
+            }
+        }
+        CertificateMode::DualPqOnly => {
+            if offered.contains(&pq_scheme) {
+                Some(CertificateChoice::PostQuantum)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+const OID_COMPOSITE_MLDSA65_ED25519: &str = "1.3.6.1.5.5.7.6.48";
+
+fn pq_signature_scheme(oid: &str) -> Option<rustls::SignatureScheme> {
+    match oid {
+        OID_ML_DSA_44 => Some(rustls::SignatureScheme::ML_DSA_44),
+        OID_ML_DSA_65 => Some(rustls::SignatureScheme::ML_DSA_65),
+        OID_ML_DSA_87 => Some(rustls::SignatureScheme::ML_DSA_87),
+        // RFC 10073 composite: no TLS signature scheme exists.
+        OID_COMPOSITE_MLDSA65_ED25519 => None,
+        _ => None,
+    }
+}
+
+#[derive(Debug)]
+struct DualCertResolver {
+    classical: Arc<rustls::sign::CertifiedKey>,
+    post_quantum: Arc<rustls::sign::CertifiedKey>,
+    mode: CertificateMode,
+    pq_scheme: rustls::SignatureScheme,
+}
+
+impl rustls::server::ResolvesServerCert for DualCertResolver {
+    fn resolve(
+        &self,
+        client_hello: rustls::server::ClientHello<'_>,
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        match select_certificate(self.mode, client_hello.signature_schemes(), self.pq_scheme)? {
+            CertificateChoice::Classical => Some(self.classical.clone()),
+            CertificateChoice::PostQuantum => Some(self.post_quantum.clone()),
+        }
+    }
+}
+
+fn load_chain_and_key(
+    cert_path: &Path,
+    key_path: &Path,
+) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), TlsError> {
+    check_key_permissions(key_path)?;
+    let cert_bytes = fs::read(cert_path).map_err(|source| TlsError::ReadFile {
+        path: cert_path.to_path_buf(),
+        source,
+    })?;
+    let key_bytes = fs::read(key_path).map_err(|source| TlsError::ReadFile {
+        path: key_path.to_path_buf(),
+        source,
+    })?;
+    let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(&cert_bytes)
+        .collect::<Result<_, _>>()
+        .map_err(|err| TlsError::InvalidCertificate(cert_path.to_path_buf(), err.to_string()))?;
+    if certs.is_empty() {
+        return Err(TlsError::EmptyCertificateChain {
+            path: cert_path.to_path_buf(),
+        });
+    }
+    let key = PrivateKeyDer::from_pem_slice(&key_bytes)
+        .map_err(|err| TlsError::InvalidPrivateKey(key_path.to_path_buf(), err.to_string()))?;
+    Ok((certs, key))
+}
+
+fn leaf_spki_oid(cert_path: &Path, leaf: &CertificateDer<'_>) -> Result<String, TlsError> {
+    let cert = x509_cert::Certificate::from_der(leaf.as_ref())
+        .map_err(|err| TlsError::InvalidCertificate(cert_path.to_path_buf(), err.to_string()))?;
+    Ok(cert
+        .tbs_certificate()
+        .subject_public_key_info()
+        .algorithm
+        .oid
+        .to_string())
+}
+
+/// Load a dual-certificate TLS configuration (issue #243): a classical
+/// chain/key plus an ML-DSA chain/key for the same identity, bound by
+/// an RFC 9763 `RelatedCertificate` extension. The pair is verified
+/// fail-closed (identical subject/SAN, digest binding, end-entity,
+/// usage subset) before anything is served. Selection follows
+/// [`CertificateMode`]; PQ-only mode aborts handshakes from clients
+/// that do not offer the ML-DSA scheme instead of downgrading.
+pub fn load_dual_tls_config(
+    classical_cert_path: &Path,
+    classical_key_path: &Path,
+    pq_cert_path: &Path,
+    pq_key_path: &Path,
+    mode: CertificateMode,
+) -> Result<(Arc<rustls::ServerConfig>, TlsInfo), TlsError> {
+    if mode == CertificateMode::Classical {
+        return load_tls_config(classical_cert_path, classical_key_path);
+    }
+    let (classical_certs, classical_key) =
+        load_chain_and_key(classical_cert_path, classical_key_path)?;
+    check_leaf_key_algorithm(classical_cert_path, &classical_certs[0])?;
+    let (pq_certs, pq_key) = load_chain_and_key(pq_cert_path, pq_key_path)?;
+    let pq_oid = leaf_spki_oid(pq_cert_path, &pq_certs[0])?;
+    let pq_scheme =
+        pq_signature_scheme(&pq_oid).ok_or(TlsError::UnsupportedPqKeyAlgorithm { oid: pq_oid })?;
+    nexusq_x509::dual::verify_dual_pair(classical_certs[0].as_ref(), pq_certs[0].as_ref())
+        .map_err(|e| TlsError::InvalidDualPair(e.to_string()))?;
+
+    let provider = Arc::new(CryptoProvider {
+        kx_groups: hybrid_kx_groups(),
+        ..default_provider()
+    });
+    let classical =
+        rustls::sign::CertifiedKey::from_der(classical_certs.clone(), classical_key, &provider)
+            .map_err(|err| match err {
+                rustls::Error::InconsistentKeys(rustls::InconsistentKeys::KeyMismatch) => {
+                    TlsError::KeyMismatch
+                }
+                other => TlsError::Rustls(other),
+            })?;
+    let post_quantum = rustls::sign::CertifiedKey::from_der(pq_certs.clone(), pq_key, &provider)
+        .map_err(|err| match err {
+            rustls::Error::InconsistentKeys(rustls::InconsistentKeys::KeyMismatch) => {
+                TlsError::KeyMismatch
+            }
+            other => TlsError::Rustls(other),
+        })?;
+    let resolver = DualCertResolver {
+        classical: Arc::new(classical),
+        post_quantum: Arc::new(post_quantum),
+        mode,
+        pq_scheme,
+    };
+    let mut config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&TLS13])
+        .map_err(TlsError::Rustls)?
+        .with_no_client_auth()
+        .with_cert_resolver(Arc::new(resolver));
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let mut info = TlsInfo::enabled(hex::encode(Sha256::digest(classical_certs[0].as_ref())));
+    info.cert_mode = Some(mode.as_str());
+    info.pq_cert_sha256 = Some(hex::encode(Sha256::digest(pq_certs[0].as_ref())));
+    Ok((Arc::new(config), info))
 }
 
 /// Refuse to start if the private key file can be read by other users.
@@ -404,6 +633,42 @@ mod tests {
         }
         key_file.write_all(key_pem.as_bytes()).unwrap();
         (cert_pem, key_pem)
+    }
+
+    #[test]
+    fn dual_selection_never_downgrades_silently() {
+        use rustls::SignatureScheme;
+        let classical_only = [SignatureScheme::ED25519];
+        let pq_capable = [SignatureScheme::ML_DSA_65, SignatureScheme::ED25519];
+        assert_eq!(
+            select_certificate(
+                CertificateMode::DualPreferPq,
+                &pq_capable,
+                SignatureScheme::ML_DSA_65
+            ),
+            Some(CertificateChoice::PostQuantum)
+        );
+        assert_eq!(
+            select_certificate(
+                CertificateMode::DualPreferPq,
+                &classical_only,
+                SignatureScheme::ML_DSA_65
+            ),
+            Some(CertificateChoice::Classical)
+        );
+        assert_eq!(
+            select_certificate(
+                CertificateMode::DualPqOnly,
+                &classical_only,
+                SignatureScheme::ML_DSA_65
+            ),
+            None
+        );
+        assert_eq!(
+            CertificateMode::parse("dual-pq-only"),
+            Some(CertificateMode::DualPqOnly)
+        );
+        assert_eq!(CertificateMode::parse("bogus"), None);
     }
 
     #[test]
@@ -619,6 +884,154 @@ BWkiBYnQxPvVTyBRD3UXbBgkkRnXNtG3viwRAmD7cUXcnSUKmcp9
         assert!(
             matches!(err, TlsError::MlDsaCertificate { .. }),
             "expected MlDsaCertificate, got {err:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dual_pair_loads_and_unrelated_pair_is_rejected() {
+        use core::str::FromStr;
+        use core::time::Duration;
+        use nexusq_x509::dual::RelatedCertificateProfile;
+        use nexusq_x509::ml_dsa::pkcs8::EncodePrivateKey;
+        use nexusq_x509::ml_dsa::{Generate, MlDsa65, Signature as MlSig, SigningKey as MlKey};
+        use nexusq_x509::x509_cert::TbsCertificate;
+        use nexusq_x509::x509_cert::builder::profile::BuilderProfile;
+        use nexusq_x509::x509_cert::der::Encode;
+        use nexusq_x509::x509_cert::der::pem::LineEnding;
+        use nexusq_x509::x509_cert::ext::pkix::SubjectAltName;
+        use nexusq_x509::x509_cert::ext::pkix::name::GeneralName;
+        use nexusq_x509::x509_cert::ext::pkix::{
+            BasicConstraints, ExtendedKeyUsage, KeyUsage, KeyUsages,
+        };
+        use nexusq_x509::x509_cert::ext::{Extension, ToExtension};
+        use nexusq_x509::x509_cert::name::Name;
+        use nexusq_x509::x509_cert::serial_number::SerialNumber;
+        use nexusq_x509::x509_cert::spki::SubjectPublicKeyInfoOwned;
+
+        struct Leaf(Name);
+        impl BuilderProfile for Leaf {
+            fn get_issuer(&self, subject: &Name) -> Name {
+                subject.clone()
+            }
+            fn get_subject(&self) -> Name {
+                self.0.clone()
+            }
+            fn build_extensions(
+                &self,
+                _spk: nexusq_x509::x509_cert::spki::SubjectPublicKeyInfoRef<'_>,
+                _issuer: nexusq_x509::x509_cert::spki::SubjectPublicKeyInfoRef<'_>,
+                tbs: &TbsCertificate,
+            ) -> Result<Vec<Extension>, nexusq_x509::x509_cert::builder::Error> {
+                let exts = vec![
+                    BasicConstraints {
+                        ca: false,
+                        path_len_constraint: None,
+                    }
+                    .to_extension(tbs.subject(), &[])?,
+                    KeyUsage(KeyUsages::DigitalSignature.into())
+                        .to_extension(tbs.subject(), &[])?,
+                    ExtendedKeyUsage(vec![x509_cert::der::asn1::ObjectIdentifier::new_unwrap(
+                        "1.3.6.1.5.5.7.3.1",
+                    )])
+                    .to_extension(tbs.subject(), &[])?,
+                    SubjectAltName(vec![GeneralName::DnsName(
+                        x509_cert::der::asn1::Ia5String::new("localhost").unwrap(),
+                    )])
+                    .to_extension(tbs.subject(), &[])?,
+                ];
+                Ok(exts)
+            }
+        }
+
+        let dir = test_dir("dual");
+        let subject = Name::from_str("CN=localhost,O=NEXUS-Q,C=ES").unwrap();
+        let validity = nexusq_x509::validity_for(Duration::from_secs(3600)).unwrap();
+        let ed_key = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+        let classical = nexusq_x509::issue_certificate::<_, _, ed25519_dalek::Signature>(
+            Leaf(subject.clone()),
+            SerialNumber::from(1u32),
+            validity,
+            SubjectPublicKeyInfoOwned::from_key(&ed_key.verifying_key()).unwrap(),
+            &ed_key,
+        )
+        .unwrap();
+        let classical_der = classical.to_der().unwrap();
+        std::fs::write(
+            dir.join("cert.pem"),
+            nexusq_x509::certificate_to_pem(&classical).unwrap(),
+        )
+        .unwrap();
+        // Ed25519 PKCS#8 PEM for the deterministic test key
+        // (fixed RFC 8410 prefix + 32-byte seed).
+        let ed_pem = {
+            use base64::Engine as _;
+            let mut der = vec![
+                0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+                0x04, 0x20,
+            ];
+            der.extend_from_slice(&[7u8; 32]);
+            format!(
+                "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n",
+                base64::engine::general_purpose::STANDARD.encode(der)
+            )
+        };
+        std::fs::write(dir.join("key.pem"), ed_pem.as_bytes()).unwrap();
+
+        let ml_key = MlKey::<MlDsa65>::generate();
+        let pq = nexusq_x509::issue_certificate::<_, _, MlSig<MlDsa65>>(
+            RelatedCertificateProfile::new(Leaf(subject), classical_der),
+            SerialNumber::from(2u32),
+            validity,
+            SubjectPublicKeyInfoOwned::from_key(
+                &<MlKey<MlDsa65> as nexusq_x509::ml_dsa::Keypair>::verifying_key(&ml_key),
+            )
+            .unwrap(),
+            &ml_key,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("pq-cert.pem"),
+            nexusq_x509::certificate_to_pem(&pq).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("pq-key.pem"),
+            ml_key.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes(),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for name in ["key.pem", "pq-key.pem"] {
+                std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o600))
+                    .unwrap();
+            }
+        }
+        let (_config, info) = load_dual_tls_config(
+            &dir.join("cert.pem"),
+            &dir.join("key.pem"),
+            &dir.join("pq-cert.pem"),
+            &dir.join("pq-key.pem"),
+            CertificateMode::DualPreferPq,
+        )
+        .expect("valid RFC 9763 dual pair must load");
+        assert_eq!(info.cert_mode, Some("dual-prefer-pq"));
+        assert!(info.pq_cert_sha256.is_some());
+
+        // Swapping in an unrelated classical cert breaks the binding.
+        write_test_cert(&dir, &rcgen::PKCS_ED25519);
+        let err = load_dual_tls_config(
+            &dir.join("cert.pem"),
+            &dir.join("key.pem"),
+            &dir.join("pq-cert.pem"),
+            &dir.join("pq-key.pem"),
+            CertificateMode::DualPqOnly,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, TlsError::InvalidDualPair(_)),
+            "expected InvalidDualPair, got {err:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

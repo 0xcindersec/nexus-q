@@ -616,8 +616,11 @@ authentication, revocation, backup, or a safe migration procedure.
 
 NEXUS-Q contains library building blocks for an internal post-quantum PKI:
 
-- `nexusq-x509`: ML-DSA and SLH-DSA certificate issuance; experimental
-  composite ML-DSA-65 + Ed25519 behind `experimental-composite`.
+- `nexusq-x509`: ML-DSA and SLH-DSA certificate issuance; RFC 10073
+  composite ML-DSA-65 + Ed25519 behind the opt-in `composite` feature,
+  and RFC 9763 dual-certificate association/verification. Server and
+  proxy can serve a verified dual pair in TLS; see
+  `docs/CERTIFICATES.md`.
 - `nexusq-enrollment`: ML-DSA-65 CSR validation and ACME/EST/CMPv2-related
   enrollment adapters.
 - `nexusq-ocsp`: ML-DSA-65 OCSP responses and CRL publication.
