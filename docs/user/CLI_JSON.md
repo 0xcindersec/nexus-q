@@ -30,10 +30,10 @@ nexusq --output json backend
 
 ```json
 {
-  "default_provider": "rustcrypto",
+  "default_provider": "native",
   "experimental": false,
-  "name": "rustcrypto",
-  "native_available": false,
+  "name": "native",
+  "native_available": true,
   "selection": "compile-time Cargo feature"
 }
 ```

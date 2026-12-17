@@ -125,8 +125,8 @@ jobs:
               "library": "lib/${{ matrix.library }}",
               "header": "include/nexusq.h",
               "provider": "native",
-              "default_provider": "rustcrypto",
-              "experimental": True,
+              "default_provider": "native",
+              "experimental": False,
               "feature": "${{ matrix.features }}",
               "automatic_runtime_download": False,
               "note": "Build artifact for SDK packaging; not an independently audited production release."

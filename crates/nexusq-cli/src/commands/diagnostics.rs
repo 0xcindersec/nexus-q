@@ -50,7 +50,7 @@ pub fn backend(global: &GlobalOptions) -> Result<(), CliError> {
         "experimental": info.experimental,
         "native_available": info.native_available,
         "selection": "compile-time Cargo feature",
-        "default_provider": "rustcrypto",
+        "default_provider": "native",
     });
     let human = format!(
         "PQC backend: {}\nExperimental:   {}\nNative compiled: {}\nSelection:      compile-time Cargo feature",
