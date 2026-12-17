@@ -113,7 +113,7 @@ pub async fn bind(config: &ProxyConfig) -> Result<TcpListener, ProxyError> {
 
 /// Serve on an already-bound listener (used by tests with port 0).
 pub async fn serve(listener: TcpListener, config: ProxyConfig) -> Result<(), ProxyError> {
-    let tls_config = load_tls(config)?;
+    let tls_config = load_tls(&config)?;
     let acceptor = TlsAcceptor::from(tls_config);
     let config = Arc::new(config);
     let permits = Arc::new(Semaphore::new(config.limits.max_connections));

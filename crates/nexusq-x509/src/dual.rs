@@ -37,7 +37,7 @@ use x509_cert::{
     builder::{Error as BuilderError, profile::BuilderProfile},
     ext::{
         Extension,
-        pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAltName},
+        pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage},
     },
     name::Name,
     spki::AlgorithmIdentifierOwned,
@@ -122,6 +122,8 @@ pub enum DualCertError {
     AmbiguousExtension,
     #[error("multiple RelatedCertificate extensions present")]
     DuplicateExtension,
+    #[error("multiple {0} extensions present; certificate is ambiguous")]
+    DuplicateProfileExtension(&'static str),
     #[error("RelatedCertificate extension is marked critical")]
     CriticalExtension,
     #[error("RelatedCertificate extension value is malformed")]
@@ -341,12 +343,13 @@ pub fn verify_dual_pair(
     if classical.tbs_certificate().subject() != pq.tbs_certificate().subject() {
         return Err(DualCertError::SubjectMismatch);
     }
-    if extension_value(classical, OID_SUBJECT_ALT_NAME) != extension_value(pq, OID_SUBJECT_ALT_NAME)
+    if extension_value(classical, OID_SUBJECT_ALT_NAME, "subjectAltName")?
+        != extension_value(pq, OID_SUBJECT_ALT_NAME, "subjectAltName")?
     {
         return Err(DualCertError::SanMismatch);
     }
     for cert in [classical, pq] {
-        if let Some(bc) = extension_value(cert, OID_BASIC_CONSTRAINTS) {
+        if let Some(bc) = extension_value(cert, OID_BASIC_CONSTRAINTS, "basicConstraints")? {
             let bc = BasicConstraints::from_der(bc)
                 .map_err(|_| DualCertError::Parse("basicConstraints".into()))?;
             if bc.ca {
@@ -405,22 +408,36 @@ fn check_digest(rel: &RelatedCertificate, der: &[u8]) -> Result<(), DualCertErro
     }
 }
 
-fn extension_value<'a>(cert: &'a Certificate, oid: &str) -> Option<&'a [u8]> {
-    cert.tbs_certificate()
-        .extensions()
-        .as_ref()?
-        .iter()
-        .find(|ext| ext.extn_id.to_string() == oid)
-        .map(|ext| ext.extn_value.as_bytes())
+/// Value of the single extension with `oid`, if present. Duplicate
+/// profile extensions (SAN/KU/EKU/BasicConstraints) make a certificate
+/// ambiguous (RFC 5280 allows at most one instance of each), so they
+/// are rejected instead of silently taking the first match.
+fn extension_value<'a>(
+    cert: &'a Certificate,
+    oid: &str,
+    name: &'static str,
+) -> Result<Option<&'a [u8]>, DualCertError> {
+    let mut found: Option<&[u8]> = None;
+    if let Some(extensions) = cert.tbs_certificate().extensions() {
+        for ext in extensions {
+            if ext.extn_id.to_string() == oid {
+                if found.is_some() {
+                    return Err(DualCertError::DuplicateProfileExtension(name));
+                }
+                found = Some(ext.extn_value.as_bytes());
+            }
+        }
+    }
+    Ok(found)
 }
 
 fn check_usage_subset(
     referencing: &Certificate,
     referenced: &Certificate,
 ) -> Result<(), DualCertError> {
-    if let Some(ku) = extension_value(referencing, OID_KEY_USAGE) {
+    if let Some(ku) = extension_value(referencing, OID_KEY_USAGE, "keyUsage")? {
         let wanted = KeyUsage::from_der(ku).map_err(|_| DualCertError::Parse("keyUsage".into()))?;
-        let have = extension_value(referenced, OID_KEY_USAGE)
+        let have = extension_value(referenced, OID_KEY_USAGE, "keyUsage")?
             .and_then(|bytes| KeyUsage::from_der(bytes).ok())
             .ok_or(DualCertError::UsageNotSubset)?;
         // FlagSet::contains accepts a whole set: subset check.
@@ -428,10 +445,10 @@ fn check_usage_subset(
             return Err(DualCertError::UsageNotSubset);
         }
     }
-    if let Some(eku) = extension_value(referencing, OID_EXT_KEY_USAGE) {
+    if let Some(eku) = extension_value(referencing, OID_EXT_KEY_USAGE, "extKeyUsage")? {
         let wanted = ExtendedKeyUsage::from_der(eku)
             .map_err(|_| DualCertError::Parse("extKeyUsage".into()))?;
-        let have = extension_value(referenced, OID_EXT_KEY_USAGE)
+        let have = extension_value(referenced, OID_EXT_KEY_USAGE, "extKeyUsage")?
             .and_then(|bytes| ExtendedKeyUsage::from_der(bytes).ok())
             .ok_or(DualCertError::UsageNotSubset)?;
         if !wanted.0.iter().all(|oid| have.0.contains(oid)) {
@@ -473,7 +490,9 @@ impl<P: BuilderProfile> BuilderProfile for RelatedCertificateProfile<P> {
     ) -> Result<Vec<Extension>, BuilderError> {
         let mut extensions = self.inner.build_extensions(spk, issuer_spk, tbs)?;
         if extensions.iter().any(|e| e.extn_id == RELATED_CERT_OID) {
-            return Err(BuilderError::Asn1(der::ErrorKind::SetDuplicate.into()));
+            return Err(BuilderError::InvalidAttribute {
+                oid: RELATED_CERT_OID,
+            });
         }
         extensions.push(related_certificate_extension(&self.related_der)?);
         Ok(extensions)
@@ -785,5 +804,69 @@ mod tests {
             verify_dual_pair(&classical, &pq_malformed).unwrap_err(),
             DualCertError::MalformedExtension
         );
+    }
+
+    #[test]
+    fn duplicate_profile_extensions_are_rejected() {
+        let classical = classical_cert("localhost");
+        let valid = related_certificate_extension(&classical).unwrap();
+        let raw = |oid: &str, der: Vec<u8>| Extension {
+            extn_id: ObjectIdentifier::new_unwrap(oid),
+            critical: false,
+            extn_value: OctetString::new(der).unwrap(),
+        };
+        // LeafProfile already emits one of each; the extra copy makes
+        // the PQ certificate ambiguous even with a valid association.
+        let cases: Vec<(&'static str, Extension)> = vec![
+            (
+                "subjectAltName",
+                raw(
+                    OID_SUBJECT_ALT_NAME,
+                    SubjectAltName(vec![GeneralName::DnsName(
+                        Ia5String::new("localhost").unwrap(),
+                    )])
+                    .to_der()
+                    .unwrap(),
+                ),
+            ),
+            (
+                "basicConstraints",
+                raw(
+                    OID_BASIC_CONSTRAINTS,
+                    BasicConstraints {
+                        ca: false,
+                        path_len_constraint: None,
+                    }
+                    .to_der()
+                    .unwrap(),
+                ),
+            ),
+            (
+                "keyUsage",
+                raw(
+                    OID_KEY_USAGE,
+                    KeyUsage(KeyUsages::DigitalSignature.into())
+                        .to_der()
+                        .unwrap(),
+                ),
+            ),
+            (
+                "extKeyUsage",
+                raw(
+                    OID_EXT_KEY_USAGE,
+                    ExtendedKeyUsage(vec![ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.1")])
+                        .to_der()
+                        .unwrap(),
+                ),
+            ),
+        ];
+        for (name, duplicate) in cases {
+            let pq = pq_cert_extra(vec![valid.clone(), duplicate]);
+            assert_eq!(
+                verify_dual_pair(&classical, &pq).unwrap_err(),
+                DualCertError::DuplicateProfileExtension(name),
+                "duplicate {name} must be rejected"
+            );
+        }
     }
 }
