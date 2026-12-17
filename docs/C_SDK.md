@@ -39,7 +39,7 @@ part of the SDK workflow.
 The current C ABI exposes:
 
 - `nexusq_version()` — returns a static, borrowed library-version string; do not free it.
-- `nexusq_backend_name()` — returns a static, borrowed `rustcrypto` or `native-experimental` provider string; do not free it.
+- `nexusq_backend_name()` — returns a static, borrowed `rustcrypto` or `native` provider string; do not free it.
 - `nexusq_backend_is_experimental()` — returns 1 for the experimental native provider, otherwise 0.
 - `nexusq_last_error_message()` — returns a borrowed thread-local error string, valid only until the next NEXUS-Q call on the same thread; do not free it.
 - `nexusq_string_free()` — deallocates only strings explicitly documented by an API as owned heap allocations. No current C ABI function returns such an allocation, so callers must not pass any current API return value to this function (null remains a no-op).

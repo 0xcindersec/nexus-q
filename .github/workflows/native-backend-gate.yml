@@ -1,6 +1,6 @@
-name: NEXUS-Q Native Backend Gate (experimental)
+name: NEXUS-Q Native Backend Gate
 
-# Isolated workflow for the experimental Rust + C + assembly backend
+# Isolated workflow for the default Rust + C + assembly backend
 # (crates/nexusq-native-backend). The official verdict uses the unmodified
 # arena/scripts/evaluate_native_assembly_gate.py (1.5x, median AND p95, nine
 # operations, three alternating rounds) on every replica.
@@ -47,7 +47,7 @@ jobs:
           NQ_CROSS_CONFIG_ROLE: write
           NQ_CROSS_CONFIG_ENVELOPE_PATH: ${{ runner.temp }}/nq-envelope-rustcrypto.cbor
           NQ_CROSS_CONFIG_VAULT_PATH: ${{ runner.temp }}/nq-vault-rustcrypto.nqv
-        run: cargo test -p nexusq-core --test cross_config_envelope --locked -- --ignored --exact cross_configuration_artifacts
+        run: cargo test -p nexusq-core --test cross_config_envelope --no-default-features --locked -- --ignored --exact cross_configuration_artifacts
       - name: Create native-backend public-key envelope fixture
         env:
           NQ_CROSS_CONFIG_ROLE: write
@@ -65,7 +65,7 @@ jobs:
           NQ_CROSS_CONFIG_ROLE: read
           NQ_CROSS_CONFIG_ENVELOPE_PATHS: ${{ runner.temp }}/nq-envelope-native.cbor;${{ runner.temp }}/nq-envelope-portable.cbor
           NQ_CROSS_CONFIG_VAULT_PATHS: ${{ runner.temp }}/nq-vault-native.nqv;${{ runner.temp }}/nq-vault-portable.nqv
-        run: cargo test -p nexusq-core --test cross_config_envelope --locked -- --ignored --exact cross_configuration_artifacts
+        run: cargo test -p nexusq-core --test cross_config_envelope --no-default-features --locked -- --ignored --exact cross_configuration_artifacts
       - name: Open RustCrypto and portable envelopes with native backend
         env:
           NQ_CROSS_CONFIG_ROLE: read

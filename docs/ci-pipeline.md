@@ -35,12 +35,12 @@ These workflows are separate from Fast CI. The trigger column reflects the workf
 | correctness-interoperability.yml | Manual dispatch | Additional correctness, interoperability, and official/vendored vector suites. |
 | fuzz-nightly.yml | Weekly schedule or manual dispatch | Per-target 10-minute campaigns for all registered Rust fuzz targets; restores and updates target corpora and uploads corpus/crash artifacts for 90 days. See [Rust fuzzing guide](../fuzz/README.md). |
 | fuzz-soak.yml | Manual dispatch | Longer sequential fuzz campaigns; not equivalent to compiling the fuzz harness. |
-| native-backend-gate.yml | Manual dispatch | Experimental native backend provenance, differential/constant-time checks, and performance gates. |
+| native-backend-gate.yml | Manual dispatch | Native backend (default since #245) provenance, differential/constant-time checks, and performance gates. |
 | native-backend-aa-control.yml | Manual dispatch | Informational A/A control for hosted-runner benchmark noise. |
 | native-assembly-ci.yml | Manual dispatch | Specialized kernel/assembly, formatting, documentation, and unsafe-boundary checks. |
 | sdk-ci.yml | Manual dispatch only | C/C++ and retained legacy-binding checks; excluded from routine PR validation. |
 | sdk-runtime.yml | Manual dispatch or reusable workflow call | Default RustCrypto C ABI runtime artifacts; not automatically published. |
-| native-runtime.yml | Manual dispatch or reusable workflow call | Experimental native-provider runtime artifacts; separate from default SDK runtime and not automatically published. |
+| native-runtime.yml | Manual dispatch or reusable workflow call | Portable-C native-provider runtime artifacts across targets; not automatically published. |
 | pqc-arena.yml | Manual dispatch | PQC Arena registry, runner, schema, and benchmark evidence validation. |
 | benchmarks.yml | Manual dispatch | Cross-platform core benchmark runs and reproducibility metadata. |
 | hybrid-benchmark.yml | Manual dispatch | Production hybrid ML-KEM-768/X25519 benchmark evidence. |
@@ -69,7 +69,7 @@ Do not claim a manual security, fuzz, benchmark, SDK, or release workflow passed
 - Rust crate publishing defaults to a no-op unless the operator explicitly sets the confirmation input. Historical binding registries are excluded from routine publication.
 - Package publication is restricted by configured release/tag and provenance checks; inspect the current workflow before preparing a release.
 - NuGet uses OIDC; do not add a long-lived NuGet API key to repository secrets.
-- The ordinary SDK runtime remains RustCrypto. Experimental native-provider artifacts are separate and must not be substituted into ordinary SDK packages.
+- The ordinary SDK runtime contains the default native provider since #245; `--no-default-features` builds are the RustCrypto fallback.
 - A green CI or benchmark result is evidence only for the checks actually run. It is not proof of FIPS validation, production readiness, or a completed independent audit.
 
 The workflows are intentionally separated so expensive jobs run only when requested and results remain attributable to the exact selected ref.

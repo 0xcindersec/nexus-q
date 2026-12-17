@@ -19,7 +19,7 @@
 
 </div>
 
-> **Current project status (checked 2026-12-11):** NEXUS-Q v4.2.0 is the current release. Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending. Registry availability and release provenance are documented separately. The native ML-KEM/ML-DSA backend remains experimental and opt-in; RustCrypto remains the default path.
+> **Current project status (checked 2026-12-11):** NEXUS-Q v4.2.0 is the current release. Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending. Registry availability and release provenance are documented separately. Since #245 the native ML-KEM/ML-DSA backend is the default path in core, CLI and server (unreleased; v4.2.0 still defaults to RustCrypto), with a `--no-default-features` RustCrypto fallback.
 
 > **v4.2.0 release status (2026-12-11):** **Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending.** The release evidence and limitations are documented in `docs/V4_RELEASE.md`; registry availability is not proof of build provenance for every ecosystem package.
 
@@ -39,7 +39,7 @@
 | Language | Rust, edition 2024 |
 | Current `main` toolchain | MSRV Rust 1.88 (standalone ML-KEM/ML-DSA 1.85); official builder Rust 1.100.1 — see [toolchain policy](docs/TOOLCHAIN_POLICY.md) |
 | Cryptography | Standardized classical and post-quantum primitives; see [Cryptography](#cryptography) and [`docs/CRYPTOGRAPHY.md`](docs/CRYPTOGRAPHY.md) |
-| Default implementation path | RustCrypto; the native backend is experimental and opt-in |
+| Default implementation path | Native ML-KEM/ML-DSA backend (#245, unreleased); `--no-default-features` selects the RustCrypto fallback |
 | Interfaces | Rust library, CLI and server; experimental WebAssembly package for the web; C ABI for native interoperability |
 | License | MIT OR Apache-2.0 |
 | Assurance boundary | Security CI, fuzz targets and documented threat model; no independent external audit or certification claimed |
@@ -81,7 +81,7 @@ This is a quick orientation, not a substitute for the per-module documentation o
 | Available | Rust core, CLI, server, vault/storage workflows, policy checks and audit logging | Rust is the primary, actively maintained development and release ecosystem. |
 | Experimental | `@nexusq/wasm` WebAssembly package for browsers and web bundlers | Independent npm distribution at `0.1.0`; Sealed v1 does not authenticate the sender, keys are ephemeral, Node.js is not declared compatible, and it is not production-ready. See [Packages & SDKs](#packages--sdks). |
 | Available | Standardized cryptographic algorithms via the default RustCrypto path, including ML-KEM/ML-DSA capability in the project | Algorithm support at the library level does not mean every CLI command or SDK exposes every operation. |
-| Experimental / opt-in | Native ML-KEM/ML-DSA backend behind `native-backend` | Not enabled by default in core, CLI or server; not independently audited. See [native backend notes](docs/performance/NATIVE_BACKEND_FEATURE.md). |
+| Available | Native ML-KEM/ML-DSA backend (`native-backend`, default since #245) | Default in core, CLI, server, C ABI and metacrate; RustCrypto fallback via `--no-default-features`; not independently audited. See [native backend notes](docs/performance/NATIVE_BACKEND_FEATURE.md). |
 | Integration-specific | HSM module and hardware-provider abstractions | Do not infer that a particular HSM, TPM, Secure Element or enclave is supported or provides hardware isolation without checking the relevant adapter and deployment docs. |
 | Planned / target-dependent | Hardware-backed isolation and platform-specific integrations | Treat roadmap entries as plans until an implementation, supported device matrix and CI evidence are linked. |
 
@@ -119,7 +119,7 @@ At a high level, the diagram groups the system into four complementary areas:
 
 - **User interfaces:** the Rust command-line application and HTTP server provide the supported application entry points. The C ABI is retained for native interoperability.
 - **Core security:** the vault lifecycle coordinates protected operations and key state. Policy evaluation governs whether operations are permitted; identity records, audit logging, hardware abstractions and encrypted-file operations provide supporting security capabilities.
-- **Cryptographic primitives:** ML-KEM and ML-DSA supply post-quantum cryptographic functionality, with crypto kernels and backend integrations providing the implementation layer. The native backend is optional and experimental; RustCrypto remains the default path unless a feature or integration explicitly opts into another backend.
+- **Cryptographic primitives:** ML-KEM and ML-DSA supply post-quantum cryptographic functionality, with crypto kernels and backend integrations providing the implementation layer. The native backend is the default path for ML-KEM-768/1024 and ML-DSA-65; `--no-default-features` selects the RustCrypto fallback (required on wasm32).
 - **PKI and supporting services:** certificate enrollment, X.509 support, OCSP, PKI clustering, administration, timestamping and external-key-provider integration extend the engine with infrastructure and operational workflows. Their availability and deployment requirements are component-specific.
 
 The diagram is a high-level codebase map, not a deployment topology, a guarantee that every integration is enabled, or a security certification. In particular, optional backends and service integrations should be treated according to their individual maturity and configuration. For implementation details and the precise dependency rules, start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), then consult the [threat model](docs/THREAT_MODEL.md) and [security model](docs/SECURITY_MODEL.md).
@@ -372,7 +372,7 @@ The v4.1.0 stable line release was validated on `main` with the full PQC Benchma
 | ML-DSA-65 sign | 83.22 µs | 235.40 µs | 96.57 µs | 0.862 | 0.846 | pass |
 | ML-DSA-65 verify | 33.54 µs | 34.01 µs | 34.31 µs | 0.978 | 0.976 | pass |
 
-These are single-runner CI measurements on an AMD EPYC 7763 hosted runner, not universal performance claims. The native backend remains experimental and opt-in; the default `nexusq-core` build and CLI still use RustCrypto for production call paths. See [`docs/performance/NATIVE_BACKEND_FEATURE.md`](docs/performance/NATIVE_BACKEND_FEATURE.md) and [`docs/V4_RELEASE.md`](docs/V4_RELEASE.md).
+These are single-runner CI measurements on an AMD EPYC 7763 hosted runner, not universal performance claims. Since #245 the native backend is the default production call path (unreleased); `--no-default-features` selects RustCrypto. See [`docs/performance/NATIVE_BACKEND_FEATURE.md`](docs/performance/NATIVE_BACKEND_FEATURE.md) and [`docs/V4_RELEASE.md`](docs/V4_RELEASE.md).
 
 </details>
 
@@ -398,7 +398,7 @@ These are single-runner CI measurements on an AMD EPYC 7763 hosted runner, not u
 
 V3 consolidates the hardened implementation, reproducible PQC Benchmark Arena, dependency/profile diagnostics, corrected benchmark sampling and archived evidence. Its GitHub release is an engineering release, not a claim of independent audit, certification, or registry publication. V1/V2/V3 artifacts and checksums are indexed in [`artifact-archive/README.md`](artifact-archive/README.md).
 
-V4 is now represented by the `v4-engineering-2026-10-16` engineering tag and is integrated into `main`. The native backend and its benchmark harness are present, and the official 1.5× median-and-p95 gate passed in the reviewed CI evidence. PR [#55](https://github.com/lecodev-26/nexus-q/pull/55) wires the backend into `nexusq-core` behind an explicitly opt-in `native-backend` feature; the default build still uses RustCrypto, the feature is not enabled by default anywhere, and the production-path benchmark passed the unchanged 1.5× median-and-p95 gate. It remains experimental and is not independently audited; the Phase 21 external audit is still open. The former Issue #48 tracking item is closed; its checklist is retained as historical engineering evidence under [`docs/performance/`](docs/performance/).
+V4 is now represented by the `v4-engineering-2026-10-16` engineering tag and is integrated into `main`. The native backend and its benchmark harness are present, and the official 1.5× median-and-p95 gate passed in the reviewed CI evidence. PR [#55](https://github.com/lecodev-26/nexus-q/pull/55) wires the backend into `nexusq-core` behind an explicitly opt-in `native-backend` feature; the default build still uses RustCrypto, the feature is not enabled by default anywhere, and the production-path benchmark passed the unchanged 1.5× median-and-p95 gate. It is not independently audited; the Phase 21 external audit is still open. Since #245 it is the default provider, superseding the opt-in state described for PR #55. The former Issue #48 tracking item is closed; its checklist is retained as historical engineering evidence under [`docs/performance/`](docs/performance/).
 
 </details>
 
@@ -532,7 +532,7 @@ User-facing documentation starts at [`docs/user/README.md`](docs/user/README.md)
 
 ## Security and assurance
 
-V1–V4 are engineering version lines/snapshots, not proof of production readiness. A GitHub release does not imply an independent security audit, certification, FIPS validation, or production readiness; the same applies to registry publication, which is a distribution channel and not a validation claim. The V4 native backend remains experimental and opt-in; it is wired into `nexusq-core` behind the `native-backend` feature but is not enabled by default in the core, CLI or server. The performance gate result applies to the benchmarked backend and must not be read as an end-to-end application performance claim. Check [current `main` CI](https://github.com/lecodev-26/nexus-q/actions) before relying on any validation statement.
+V1–V4 are engineering version lines/snapshots, not proof of production readiness. A GitHub release does not imply an independent security audit, certification, FIPS validation, or production readiness; the same applies to registry publication, which is a distribution channel and not a validation claim. The V4 native backend is wired into `nexusq-core` behind the `native-backend` feature, which is a default feature of core, CLI and server since #245 (RustCrypto fallback via `--no-default-features`). The performance gate result applies to the benchmarked backend and must not be read as an end-to-end application performance claim. Check [current `main` CI](https://github.com/lecodev-26/nexus-q/actions) before relying on any validation statement.
 
 | ✅ Claimed and evidenced | ❌ Not claimed |
 |---|---|

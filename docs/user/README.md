@@ -2,7 +2,7 @@
 
 NEXUS-Q is a Rust-based cryptographic security engine with a CLI, library API, authenticated HTTP server, and native bindings.
 
-**Project status:** the V4 native backend is experimental and opt-in. It is wired into `nexusq-core` behind the `native-backend` feature, but the default core build, CLI, server and SDK production paths continue to use RustCrypto. The repository and its engineering releases do not claim production readiness, independent audit, or FIPS validation. See the root README and [`docs/performance/NATIVE_BACKEND_FEATURE.md`](../performance/NATIVE_BACKEND_FEATURE.md) for the current boundary.
+**Project status:** since #245 the native backend is the default provider in `nexusq-core`, the CLI, the server and the C ABI (`native-backend` default feature), with a `--no-default-features` RustCrypto fallback. Released v4.2.0 still defaults to RustCrypto. The repository and its engineering releases do not claim production readiness, independent audit, or FIPS validation. See the root README and [`docs/performance/NATIVE_BACKEND_FEATURE.md`](../performance/NATIVE_BACKEND_FEATURE.md) for the current boundary.
 
 This guide describes the current implemented surface. Features described as CI-only, planned, hardware-dependent, or future are not presented as available local features.
 

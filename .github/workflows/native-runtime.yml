@@ -102,8 +102,8 @@ jobs:
           runtime.nexusq_backend_is_experimental.restype = ctypes.c_uint8
           name = runtime.nexusq_backend_name().decode("ascii")
           experimental = runtime.nexusq_backend_is_experimental()
-          assert name == "native-experimental", name
-          assert experimental == 1, experimental
+          assert name == "native", name
+          assert experimental == 0, experimental
           print({"pqc_backend": name, "experimental": experimental, "library": str(library)})
           PY
       - name: Assemble versioned runtime artifact
@@ -124,7 +124,7 @@ jobs:
               "target": "${{ matrix.target }}",
               "library": "lib/${{ matrix.library }}",
               "header": "include/nexusq.h",
-              "provider": "native-experimental",
+              "provider": "native",
               "default_provider": "rustcrypto",
               "experimental": True,
               "feature": "${{ matrix.features }}",

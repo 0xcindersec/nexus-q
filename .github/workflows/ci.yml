@@ -49,6 +49,10 @@ jobs:
         run: cargo clippy --workspace --exclude nexusq-py --all-targets --locked -- -D warnings
       - name: Test workspace
         run: cargo test --workspace --exclude nexusq-py --locked
+      - name: Check RustCrypto fallback (default features off)
+        run: |
+          cargo check -p nexusq-core -p nexusq-cli -p nexusq-server -p nexusq-c --no-default-features --all-targets --locked
+          cargo test -p nexusq-core --no-default-features --locked backend_info_tests
 
   # The release gate (v4-release.yml) runs clippy on @stable, whose
   # newer lints are invisible to the pinned 1.88.0 job above. This

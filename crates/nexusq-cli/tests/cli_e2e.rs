@@ -61,8 +61,8 @@ fn backend_command_reports_build_time_provider_as_json() {
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     #[cfg(feature = "native-backend")]
     {
-        assert_eq!(value["name"], "native-experimental");
-        assert_eq!(value["experimental"], true);
+        assert_eq!(value["name"], "native");
+        assert_eq!(value["experimental"], false);
         assert_eq!(value["native_available"], true);
     }
     #[cfg(not(feature = "native-backend"))]

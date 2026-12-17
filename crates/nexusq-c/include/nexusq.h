@@ -12,7 +12,7 @@
 const char *nexusq_version(void);
 
 /**
- * Returns the compiled cryptographic provider (`rustcrypto` or `native-experimental`).
+ * Returns the compiled cryptographic provider (`rustcrypto` or `native`).
  * The returned pointer is static/borrowed and must not be freed.
  */
 const char *nexusq_backend_name(void);

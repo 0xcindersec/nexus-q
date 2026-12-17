@@ -235,7 +235,13 @@ jobs:
           cargo test -p nexusq-core --locked backend_info_tests
           cargo test -p nexusq-c --locked backend_metadata_tests
           cargo test -p nexusq-cli --locked --test cli_e2e backend_command_reports_build_time_provider_as_json
-          test "$(cargo run -q -p nexusq-cli --locked -- backend --output json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')" = rustcrypto
+          test "$(cargo run -q -p nexusq-cli --locked -- backend --output json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')" = native
+      - name: Verify RustCrypto fallback with default features off
+        run: |
+          cargo test -p nexusq-core --no-default-features --locked backend_info_tests
+          cargo test -p nexusq-c --no-default-features --locked backend_metadata_tests
+          cargo test -p nexusq-cli --no-default-features --locked --test cli_e2e backend_command_reports_build_time_provider_as_json
+          test "$(cargo run -q -p nexusq-cli --no-default-features --locked -- backend --output json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')" = rustcrypto
       - name: Check native feature is forwarded by all entry points
         run: |
           cargo check -p nexusq-core -p nexusq-cli -p nexusq-server -p nexusq-c -p nexusq-py --locked --features native-backend
@@ -245,7 +251,7 @@ jobs:
       - name: Check portable native feature propagation
         run: |
           cargo check -p nexusq-core -p nexusq-cli -p nexusq-server -p nexusq-c -p nexusq-py --locked --features native-backend-portable
-      - name: Verify RustCrypto remains default and API docs build
+      - name: Verify API docs build
         run: |
           cargo doc -p nexusq-core -p nexusq-cli -p nexusq-server -p nexusq-c -p nexusq-py --locked --no-deps
 

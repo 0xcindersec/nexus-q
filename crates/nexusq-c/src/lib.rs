@@ -27,12 +27,12 @@ pub extern "C" fn nexusq_version() -> *const c_char {
 }
 
 /// Returns the compile-time cryptographic provider as a static, borrowed C string.
-/// The value is either `rustcrypto` or `native-experimental`. The pointer is
+/// The value is either `rustcrypto` or `native`. The pointer is
 /// owned by the library and must not be passed to `nexusq_string_free`.
 #[unsafe(no_mangle)]
 pub extern "C" fn nexusq_backend_name() -> *const c_char {
     if nexusq_core::backend_info().native_available {
-        c"native-experimental".as_ptr()
+        c"native".as_ptr()
     } else {
         c"rustcrypto".as_ptr()
     }
@@ -294,10 +294,7 @@ mod backend_metadata_tests {
             .to_str()
             .unwrap();
         #[cfg(any(feature = "native-backend", feature = "native-backend-portable"))]
-        assert_eq!(
-            (name, nexusq_backend_is_experimental()),
-            ("native-experimental", 1)
-        );
+        assert_eq!((name, nexusq_backend_is_experimental()), ("native", 0));
         #[cfg(not(any(feature = "native-backend", feature = "native-backend-portable")))]
         assert_eq!((name, nexusq_backend_is_experimental()), ("rustcrypto", 0));
     }
