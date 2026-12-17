@@ -27,8 +27,8 @@ func init() {
 		panic("NEXUS-Q: unable to load native runtime: " + err.Error())
 	}
 	registerNativeFunctions(_nativeLibrary)
-	if CryptoBackendInfo().Name != "rustcrypto" || CryptoBackendInfo().Experimental {
-		panic("NEXUS-Q: refusing a runtime that is not the default RustCrypto provider")
+	if name := CryptoBackendInfo().Name; (name != "native" && name != "rustcrypto") || CryptoBackendInfo().Experimental {
+		panic("NEXUS-Q: refusing a runtime that is not a supported non-experimental provider")
 	}
 }
 
@@ -59,7 +59,7 @@ type BackendInfo struct {
 func CryptoBackendInfo() BackendInfo {
 	name := cString(_nativeBackendName())
 	experimental := _nativeBackendExperimental() != 0
-	return BackendInfo{Name: name, Experimental: experimental, NativeAvailable: name == "native-experimental"}
+	return BackendInfo{Name: name, Experimental: experimental, NativeAvailable: name == "native"}
 }
 
 func lastError() error {

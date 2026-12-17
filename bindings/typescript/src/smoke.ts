@@ -18,8 +18,8 @@ function fail(message: string): never {
 
 console.log(`nexusq version: ${version()}`);
 const provider = backendInfo();
-if (!provider.name || provider.nativeAvailable !== (provider.name === "native-experimental")) fail("invalid backend metadata");
-if (provider.experimental !== provider.nativeAvailable) fail("backend experimental flag is inconsistent");
+if (!provider.name || provider.nativeAvailable !== (provider.name === "native")) fail("invalid backend metadata");
+if (provider.experimental !== false) fail("backend experimental flag is inconsistent");
 console.log(`PQC backend: ${provider.name}`);
 
 const dir = mkdtempSync(join(tmpdir(), "nexusq_ts_smoke_"));
@@ -30,7 +30,7 @@ try {
 
   if (!existsSync(path)) fail("vault file was not created");
   if (vault.path !== path) fail("vault.path does not match input");
-  if (vault.formatVersion !== 1) fail(`format_version must be 1, got ${vault.formatVersion}`);
+  if (vault.formatVersion !== 2) fail(`format_version must be 2, got ${vault.formatVersion}`);
 
   console.log(`vault created at ${vault.path}`);
   console.log(`vault format version: ${vault.formatVersion}`);

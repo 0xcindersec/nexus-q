@@ -6,7 +6,7 @@ import Foundation
 ///
 /// This is a thin wrapper over the stable C SDK. It does not reimplement
 /// cryptography or business logic; every operation delegates to libnexusq.
-/// Published macOS ARM64 releases download and verify the matching RustCrypto
+/// Published macOS ARM64 releases download and verify the matching native (default provider)
 /// runtime automatically. `NEXUSQ_LIBRARY` overrides the resolver for custom builds.
 public enum Nexusq {
 
@@ -18,7 +18,7 @@ public enum Nexusq {
     /// Reports the provider compiled into the linked library; this does not switch providers.
     public static func backendInfo() -> BackendInfo {
         let name = String(cString: NativeRuntime.backendName())
-        return BackendInfo(name: name, experimental: NativeRuntime.backendExperimental() != 0, nativeAvailable: name == "native-experimental")
+        return BackendInfo(name: name, experimental: NativeRuntime.backendExperimental() != 0, nativeAvailable: name == "native")
     }
 
     public struct BackendInfo: Equatable {

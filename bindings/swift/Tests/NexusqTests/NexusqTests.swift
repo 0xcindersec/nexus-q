@@ -4,14 +4,14 @@ import XCTest
 
 final class NexusqTests: XCTestCase {
     func testVersionIsReported() {
-        XCTAssertTrue(Nexusq.version().hasPrefix("4.1.2"))
+        XCTAssertTrue(Nexusq.version().hasPrefix("4.2.0"))
     }
 
     func testBackendMetadataIsConsistent() {
         let info = Nexusq.backendInfo()
         XCTAssertFalse(info.name.isEmpty)
-        XCTAssertEqual(info.nativeAvailable, info.name == "native-experimental")
-        XCTAssertEqual(info.experimental, info.nativeAvailable)
+        XCTAssertEqual(info.nativeAvailable, info.name == "native")
+        XCTAssertEqual(info.experimental, false)
     }
 
     func testVaultCreateRoundTrip() throws {
@@ -24,7 +24,7 @@ final class NexusqTests: XCTestCase {
         let vault = try Nexusq.Vault.create(path, password: "swift-test", label: "swift-test")
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
         XCTAssertEqual(vault.path, path)
-        XCTAssertEqual(vault.formatVersion, 1)
+        XCTAssertEqual(vault.formatVersion, 2)
     }
 
     func testVaultCreateWithoutLabel() throws {
@@ -34,7 +34,7 @@ final class NexusqTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let vault = try Nexusq.Vault.create(
             dir.appendingPathComponent("vault.nqv").path, password: "swift-test")
-        XCTAssertEqual(vault.formatVersion, 1)
+        XCTAssertEqual(vault.formatVersion, 2)
     }
 
     func testFailuresCarryLibraryMessages() throws {

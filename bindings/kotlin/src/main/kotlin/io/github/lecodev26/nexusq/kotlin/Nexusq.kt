@@ -124,7 +124,7 @@ object Nexusq {
     /** Reports the provider compiled into the loaded library; it does not switch providers. */
     fun backendInfo(): BackendInfo {
         val name = C.nexusq_backend_name()
-        return BackendInfo(name, C.nexusq_backend_is_experimental().toInt() != 0, name == "native-experimental")
+        return BackendInfo(name, C.nexusq_backend_is_experimental().toInt() != 0, name == "native")
     }
 
     /** Returns the last error message on the calling thread, or null. */

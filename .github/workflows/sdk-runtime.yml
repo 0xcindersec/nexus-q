@@ -1,4 +1,4 @@
-name: SDK RustCrypto runtime artifacts
+name: SDK native runtime artifacts
 
 on:
   workflow_dispatch:
@@ -64,7 +64,7 @@ jobs:
   build-runtime:
     needs: detect-changes
     if: needs.detect-changes.outputs.docs_only != 'true'
-    name: Build ${{ matrix.target }} RustCrypto SDK runtime
+    name: Build ${{ matrix.target }} native SDK runtime
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false

@@ -126,7 +126,7 @@ jobs:
           printf 'Console.WriteLine(Nexusq.Version());\n' > /tmp/nexusq-clean-consumer/Program.cs
           dotnet add /tmp/nexusq-clean-consumer/nexusq-clean-consumer.csproj package Nexusq --version 4.1.2 --source "$package_dir"
           actual=$(dotnet run --project /tmp/nexusq-clean-consumer/nexusq-clean-consumer.csproj)
-          test "$actual" = "4.1.2"
+          test "$actual" = "4.2.0"
 
   swift:
     name: Swift Package bindings (macOS ARM64)

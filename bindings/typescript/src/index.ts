@@ -66,7 +66,7 @@ export function version(): string {
 export function backendInfo(): { name: string; experimental: boolean; nativeAvailable: boolean } {
   const name = nexusq_backend_name() as string;
   const experimental = (nexusq_backend_is_experimental() as number) !== 0;
-  return { name, experimental, nativeAvailable: name === "native-experimental" };
+  return { name, experimental, nativeAvailable: name === "native" };
 }
 
 /** Returns the last error message on the calling thread, or null. */

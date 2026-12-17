@@ -24,8 +24,8 @@ public final class Smoke {
         if (!vault.path.equals(path.toString())) {
             throw new AssertionError("vault.path does not match input");
         }
-        if (vault.formatVersion != 1) {
-            throw new AssertionError("format_version must be 1, got " + vault.formatVersion);
+        if (vault.formatVersion != 2) {
+            throw new AssertionError("format_version must be 2, got " + vault.formatVersion);
         }
         System.out.println("vault created at " + vault.path);
         System.out.println("vault format version: " + vault.formatVersion);

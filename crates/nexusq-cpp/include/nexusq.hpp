@@ -69,7 +69,7 @@ inline BackendInfo backend_info() {
     const char* name = nexusq_backend_name();
     std::string provider = name ? std::string(name) : std::string{};
     const bool experimental = nexusq_backend_is_experimental() != 0;
-    return {provider, experimental, provider == "native-experimental"};
+    return {provider, experimental, provider == "native"};
 }
 
 /// A vault file on disk.
