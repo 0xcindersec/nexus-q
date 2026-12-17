@@ -20,6 +20,9 @@ an alias): `id-MLDSA65-Ed25519-SHA512`, OID `1.3.6.1.5.5.7.6.48`.
   half, the message, or the context fails.
 - Component keys must be freshly generated for the composite and must
   not be reused standalone or in another composite.
+- Validated against the official RFC 10073 Appendix E test vector
+  for this profile (keys, message representative, signatures with
+  and without context, and the self-signed certificate).
 - Only this profile is implemented. The RFC 10073 RSA, ECDSA and
   Ed448 combinations are not.
 
@@ -46,7 +49,9 @@ containing the SHA-256 digest of the entire DER of the other.
   never inferred from the CN alone;
 - the extension is present exactly once, non-critical, in an
   end-entity certificate, and its digest binds the other certificate
-  byte-for-byte;
+  byte-for-byte; if *both* certificates carry the extension the pair
+  is rejected as ambiguous rather than silently ignoring one
+  reference;
 - key-usage/EKU asserted by the referencing certificate are present
   in the referenced one.
 

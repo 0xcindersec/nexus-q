@@ -385,4 +385,98 @@ mod tests {
         assert!(CompositeSignature::from_bytes(&sig.as_bytes()[..100]).is_err());
         let _ = signer.try_sign(b"message").unwrap();
     }
+    fn hex_field(fixture: &str, name: &str) -> Vec<u8> {
+        let value = fixture
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name}=")))
+            .unwrap_or_else(|| panic!("missing fixture field {name}"));
+        (0..value.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&value[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    /// RFC 10073 Appendix E official test vector for
+    /// id-MLDSA65-Ed25519-SHA512: keys, message representative,
+    /// signatures with empty and non-empty context, and the
+    /// self-signed certificate must all match the published values.
+    #[test]
+    fn rfc10073_appendix_e_vector() {
+        let fixture = include_str!("../tests/fixtures/rfc10073-mldsa65-ed25519.txt");
+        let message = hex_field(fixture, "m");
+        let context = hex_field(fixture, "ctx");
+        let pk = hex_field(fixture, "pk");
+        let x5c = hex_field(fixture, "x5c");
+        let sk = hex_field(fixture, "sk");
+        let sig = hex_field(fixture, "s");
+        let sig_ctx = hex_field(fixture, "sWithContext");
+        assert_eq!(message, b"The quick brown fox jumps over the lazy dog.");
+        assert_eq!(pk.len(), super::COMPOSITE_PUBLIC_KEY_LEN);
+        assert_eq!(sig.len(), super::COMPOSITE_SIGNATURE_LEN);
+
+        // Message representative: Prefix || Label || len(ctx) || ctx
+        // || SHA-512(M), with the RFC 10073 constants for this profile.
+        use sha2::{Digest as _, Sha512};
+        let mut expected = Vec::new();
+        expected.extend_from_slice(b"CompositeAlgorithmSignatures2025");
+        expected.extend_from_slice(b"COMPSIG-MLDSA65-Ed25519-SHA512");
+        expected.push(0);
+        expected.extend_from_slice(&Sha512::digest(&message));
+        assert_eq!(
+            super::message_representative(&message, &[]).unwrap(),
+            expected
+        );
+        let mut expected_ctx = Vec::new();
+        expected_ctx.extend_from_slice(b"CompositeAlgorithmSignatures2025");
+        expected_ctx.extend_from_slice(b"COMPSIG-MLDSA65-Ed25519-SHA512");
+        expected_ctx.push(context.len() as u8);
+        expected_ctx.extend_from_slice(&context);
+        expected_ctx.extend_from_slice(&Sha512::digest(&message));
+        assert_eq!(
+            super::message_representative(&message, &context).unwrap(),
+            expected_ctx
+        );
+
+        // Published public key verifies both published signatures,
+        // and each signature is bound to its context.
+        let vk = super::CompositeVerifyingKey::from_bytes(&pk).unwrap();
+        assert_eq!(vk.to_bytes(), pk);
+        let sig = CompositeSignature::from_bytes(&sig).unwrap();
+        let sig_ctx = CompositeSignature::from_bytes(&sig_ctx).unwrap();
+        vk.verify_with_context(&message, &[], &sig).unwrap();
+        vk.verify_with_context(&message, &context, &sig_ctx)
+            .unwrap();
+        assert!(vk.verify_with_context(&message, &context, &sig).is_err());
+        assert!(vk.verify_with_context(&message, &[], &sig_ctx).is_err());
+
+        // Published private key (ML-DSA seed || Ed25519 seed)
+        // reconstructs the published public key and, signing being
+        // deterministic for both components, both signatures exactly.
+        assert_eq!(sk.len(), 64);
+        let ml_seed: ml_dsa::Seed = sk[..32].try_into().unwrap();
+        let signer = super::CompositeSigningKey {
+            ml_dsa: ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&ml_seed),
+            ed25519: ed25519_dalek::SigningKey::from_bytes(sk[32..].try_into().unwrap()),
+        };
+        assert_eq!(signer.verifying_key().to_bytes(), pk);
+        assert_eq!(
+            signer.sign_with_context(&message, &[]).unwrap().as_bytes(),
+            sig.as_bytes()
+        );
+        assert_eq!(
+            signer
+                .sign_with_context(&message, &context)
+                .unwrap()
+                .as_bytes(),
+            sig_ctx.as_bytes()
+        );
+
+        // Published self-signed certificate carries the same key and
+        // its composite signature verifies.
+        let cert = Certificate::from_der(&x5c).unwrap();
+        assert_eq!(cert.signature_algorithm().oid, COMPOSITE_OID);
+        let extracted = super::CompositeVerifyingKey::from_certificate(&cert).unwrap();
+        assert_eq!(extracted.to_bytes(), pk);
+        super::verify_certificate_signature(&cert, &extracted).unwrap();
+    }
 }

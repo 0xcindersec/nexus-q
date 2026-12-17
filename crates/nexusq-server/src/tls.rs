@@ -894,11 +894,11 @@ BWkiBYnQxPvVTyBRD3UXbBgkkRnXNtG3viwRAmD7cUXcnSUKmcp9
         use core::time::Duration;
         use nexusq_x509::dual::RelatedCertificateProfile;
         use nexusq_x509::ml_dsa::pkcs8::EncodePrivateKey;
-        use nexusq_x509::x509_cert::der::pem::LineEnding;
         use nexusq_x509::ml_dsa::{Generate, MlDsa65, Signature as MlSig, SigningKey as MlKey};
         use nexusq_x509::x509_cert::TbsCertificate;
         use nexusq_x509::x509_cert::builder::profile::BuilderProfile;
         use nexusq_x509::x509_cert::der::Encode;
+        use nexusq_x509::x509_cert::der::pem::LineEnding;
         use nexusq_x509::x509_cert::ext::pkix::name::{GeneralName, SubjectAltName};
         use nexusq_x509::x509_cert::ext::pkix::{
             BasicConstraints, ExtendedKeyUsage, KeyUsage, KeyUsages,

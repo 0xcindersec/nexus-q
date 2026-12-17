@@ -34,7 +34,7 @@ use der::{
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use x509_cert::{
     Certificate, TbsCertificate,
-    builder::{BuilderProfile, Error as BuilderError},
+    builder::{Error as BuilderError, profile::BuilderProfile},
     ext::{
         Extension,
         pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAltName},
@@ -118,6 +118,8 @@ pub enum DualCertError {
     Parse(String),
     #[error("no RelatedCertificate extension present")]
     MissingExtension,
+    #[error("both certificates carry a RelatedCertificate extension; association is ambiguous")]
+    AmbiguousExtension,
     #[error("multiple RelatedCertificate extensions present")]
     DuplicateExtension,
     #[error("RelatedCertificate extension is marked critical")]
@@ -353,14 +355,18 @@ pub fn verify_dual_pair(
         }
     }
 
-    // Association: exactly one direction must bind. Prefer the PQ
-    // certificate referencing the classical one (the RFC 9763
-    // migration scenario); accept the reverse, reject neither/both
-    // mismatching.
+    // Association: exactly one reference must be present and bind.
+    // Either direction is accepted (PQ referencing classical is the
+    // RFC 9763 migration scenario), but if both certificates carry
+    // the extension the association is ambiguous and rejected
+    // outright, even if one digest would match: silently ignoring
+    // the reverse reference could mask a mis-issued or manipulated
+    // binding.
     let pq_ref = parse_related_certificate(pq)?;
     let classical_ref = parse_related_certificate(classical)?;
     let bound = match (&pq_ref, &classical_ref) {
-        (Some(rel), _) => check_digest(rel, classical_der),
+        (Some(_), Some(_)) => Err(DualCertError::AmbiguousExtension),
+        (Some(rel), None) => check_digest(rel, classical_der),
         (None, Some(rel)) => check_digest(rel, pq_der),
         (None, None) => Err(DualCertError::MissingExtension),
     };
@@ -590,6 +596,78 @@ mod tests {
         cert.to_der().unwrap()
     }
 
+    fn classical_cert_related(related: Vec<u8>) -> Vec<u8> {
+        let mut rng = rand::rng();
+        let key = EdKey::generate(&mut rng);
+        let spki = SubjectPublicKeyInfoOwned::from_key(&key.verifying_key()).unwrap();
+        let profile = RelatedCertificateProfile::new(
+            LeafProfile {
+                subject: subject(),
+                san: "localhost",
+                server_auth: true,
+            },
+            related,
+        );
+        let cert = issue_certificate::<_, _, EdSig>(
+            profile,
+            SerialNumber::from(3u32),
+            validity_for(Duration::from_secs(3600)).unwrap(),
+            spki,
+            &key,
+        )
+        .unwrap();
+        cert.to_der().unwrap()
+    }
+
+    /// Profile wrapper appending raw extensions, to forge duplicate,
+    /// critical, or malformed RelatedCertificate extensions.
+    struct ExtraExtensionsProfile<P> {
+        inner: P,
+        extra: Vec<Extension>,
+    }
+
+    impl<P: BuilderProfile> BuilderProfile for ExtraExtensionsProfile<P> {
+        fn get_issuer(&self, subject: &Name) -> Name {
+            self.inner.get_issuer(subject)
+        }
+        fn get_subject(&self) -> Name {
+            self.inner.get_subject()
+        }
+        fn build_extensions(
+            &self,
+            spk: x509_cert::spki::SubjectPublicKeyInfoRef<'_>,
+            issuer_spk: x509_cert::spki::SubjectPublicKeyInfoRef<'_>,
+            tbs: &TbsCertificate,
+        ) -> Result<Vec<Extension>, BuilderError> {
+            let mut extensions = self.inner.build_extensions(spk, issuer_spk, tbs)?;
+            extensions.extend(self.extra.iter().cloned());
+            Ok(extensions)
+        }
+    }
+
+    fn pq_cert_extra(extra: Vec<Extension>) -> Vec<u8> {
+        let key = MlKey::<MlDsa65>::generate();
+        let spki =
+            SubjectPublicKeyInfoOwned::from_key(&signature::Keypair::verifying_key(&key)).unwrap();
+        let profile = ExtraExtensionsProfile {
+            inner: LeafProfile {
+                subject: subject(),
+                san: "localhost",
+                server_auth: true,
+            },
+            extra,
+        };
+        let cert = issue_certificate::<_, _, MlSig<MlDsa65>>(
+            profile,
+            SerialNumber::from(4u32),
+            validity_for(Duration::from_secs(3600)).unwrap(),
+            spki,
+            &key,
+        )
+        .unwrap();
+        cert.to_der().unwrap()
+    }
+
     #[test]
     fn related_pair_verifies_and_normalizes_order() {
         let classical = classical_cert("localhost");
@@ -634,6 +712,77 @@ mod tests {
         assert_eq!(
             verify_dual_pair(&classical, &classical).unwrap_err(),
             DualCertError::SelfReference
+        );
+    }
+    #[test]
+    fn ambiguous_reverse_and_third_certificate_references_are_rejected() {
+        let classical = classical_cert("localhost");
+        let pq = pq_cert(Some(classical.clone()), "localhost", true);
+
+        // Both certificates carry the extension: ambiguous, rejected
+        // even though the PQ -> classical digest itself is correct.
+        let classical_both = classical_cert_related(pq.clone());
+        assert_eq!(
+            verify_dual_pair(&classical_both, &pq).unwrap_err(),
+            DualCertError::AmbiguousExtension
+        );
+
+        // Reverse direction alone (classical -> PQ) is a valid single
+        // reference.
+        let pq_unbound = pq_cert(None, "localhost", true);
+        let classical_reverse = classical_cert_related(pq_unbound.clone());
+        let pair = verify_dual_pair(&classical_reverse, &pq_unbound).unwrap();
+        assert_eq!(pair.classical_der(), classical_reverse);
+        assert_eq!(pair.post_quantum_der(), pq_unbound);
+
+        // Reverse reference pointing at a third certificate.
+        let third_pq = pq_cert(None, "localhost", true);
+        let classical_third = classical_cert_related(third_pq);
+        assert_eq!(
+            verify_dual_pair(&classical_third, &pq_unbound).unwrap_err(),
+            DualCertError::DigestMismatch
+        );
+
+        // PQ reference pointing at a third (classical) certificate.
+        let third_classical = classical_cert("localhost");
+        let pq_third = pq_cert(Some(third_classical), "localhost", true);
+        assert_eq!(
+            verify_dual_pair(&classical, &pq_third).unwrap_err(),
+            DualCertError::DigestMismatch
+        );
+    }
+
+    #[test]
+    fn duplicate_critical_and_malformed_extensions_are_rejected() {
+        let classical = classical_cert("localhost");
+        let valid = related_certificate_extension(&classical).unwrap();
+
+        // Duplicate RelatedCertificate extensions in one certificate.
+        let pq_dup = pq_cert_extra(vec![valid.clone(), valid.clone()]);
+        assert_eq!(
+            verify_dual_pair(&classical, &pq_dup).unwrap_err(),
+            DualCertError::DuplicateExtension
+        );
+
+        // Critical marking is not the RFC 9763 profile.
+        let mut critical = valid.clone();
+        critical.critical = true;
+        let pq_critical = pq_cert_extra(vec![critical]);
+        assert_eq!(
+            verify_dual_pair(&classical, &pq_critical).unwrap_err(),
+            DualCertError::CriticalExtension
+        );
+
+        // Malformed extension value.
+        let malformed = Extension {
+            extn_id: RELATED_CERT_OID,
+            critical: false,
+            extn_value: OctetString::new(vec![0x30, 0x03, 0x02, 0x01, 0x05]).unwrap(),
+        };
+        let pq_malformed = pq_cert_extra(vec![malformed]);
+        assert_eq!(
+            verify_dual_pair(&classical, &pq_malformed).unwrap_err(),
+            DualCertError::MalformedExtension
         );
     }
 }
