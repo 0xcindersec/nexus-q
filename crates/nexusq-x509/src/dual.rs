@@ -244,7 +244,7 @@ fn read_tlv(bytes: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
         return None;
     }
     let first_len = *bytes.get(1)?;
-    let (len, header) = if first_len < 0x80 {
+    let (len, header): (usize, usize) = if first_len < 0x80 {
         (first_len as usize, 2)
     } else if first_len == 0x81 {
         let len = *bytes.get(2)? as usize;
@@ -423,7 +423,8 @@ fn check_usage_subset(
         let have = extension_value(referenced, OID_KEY_USAGE)
             .and_then(|bytes| KeyUsage::from_der(bytes).ok())
             .ok_or(DualCertError::UsageNotSubset)?;
-        if !wanted.0.iter().all(|bit| have.0.contains(bit)) {
+        // FlagSet::contains accepts a whole set: subset check.
+        if !have.0.contains(wanted.0) {
             return Err(DualCertError::UsageNotSubset);
         }
     }
