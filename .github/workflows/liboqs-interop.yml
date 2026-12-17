@@ -1,0 +1,69 @@
+name: NEXUS-Q liboqs Interoperability
+
+# Issue #244: continuous interoperability against liboqs, following the
+# ACVP weekly pattern. Deliberately not on every PR: building liboqs is
+# expensive and the parameter sets change rarely.
+on:
+  schedule:
+    - cron: '41 3 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned liboqs release; same pin as the PQC Arena workflow.
+  LIBOQS_VERSION: 0.16.0
+  LIBOQS_COMMIT: 5a1a854b0dc9f2141bdc771c555ee60c37950183
+
+jobs:
+  liboqs-interop:
+    name: ML-KEM/ML-DSA exchange with liboqs 0.16.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.88.0
+      - name: Install liboqs build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build gcc
+      - name: Fetch pinned liboqs
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$LIBOQS_VERSION" \
+            https://github.com/open-quantum-safe/liboqs.git "$RUNNER_TEMP/liboqs"
+          test "$(git -C "$RUNNER_TEMP/liboqs" rev-parse HEAD)" = "$LIBOQS_COMMIT"
+      - name: Build liboqs (static, library only)
+        run: |
+          set -euo pipefail
+          cmake -S "$RUNNER_TEMP/liboqs" -B "$RUNNER_TEMP/liboqs/build" -G Ninja \
+            -DOQS_BUILD_ONLY_LIB=ON -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/liboqs/build" --parallel 2
+      - name: Compile liboqs harness
+        run: |
+          set -euo pipefail
+          gcc -O2 -std=c11 -Wall -Wextra \
+            -I"$RUNNER_TEMP/liboqs/build/include" -I"$RUNNER_TEMP/liboqs/src" \
+            interop/liboqs/liboqs_harness.c \
+            "$RUNNER_TEMP/liboqs/build/lib/liboqs.a" \
+            -lcrypto -ldl -lpthread -lm \
+            -o "$RUNNER_TEMP/liboqs-harness"
+      - name: Build NEXUS-Q harness
+        run: |
+          set -euo pipefail
+          cargo build --release --locked \
+            --manifest-path interop/liboqs/Cargo.toml \
+            --target-dir "$RUNNER_TEMP/interop-target"
+      - name: Run interoperability checks (6 parameter sets, both directions)
+        run: |
+          set -euo pipefail
+          python3 interop/liboqs/run_interop.py \
+            "$RUNNER_TEMP/interop-target/release/nexusq-liboqs-interop" \
+            "$RUNNER_TEMP/liboqs-harness" \
+            "$RUNNER_TEMP/interop-work" \
+            "$RUNNER_TEMP/liboqs-interop-summary.json"
+          cat "$RUNNER_TEMP/liboqs-interop-summary.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: liboqs-interop-summary
+          path: ${{ runner.temp }}/liboqs-interop-summary.json
+          retention-days: 30
