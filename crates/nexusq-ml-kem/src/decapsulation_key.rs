@@ -3,6 +3,7 @@ use crate::{
     crypto::{G, J},
     param::{DecapsulationKeySize, ExpandedDecapsulationKey, KemParams},
     pke::{DecryptionKey, EncryptionKey},
+    wipe,
 };
 use array::{
     Array, ArraySize,
@@ -69,8 +70,10 @@ where
     /// Create a [`DecapsulationKey`] instance from a 64-byte random seed value.
     #[inline]
     #[must_use]
-    pub fn from_seed(seed: Seed) -> Self {
+    pub fn from_seed(mut seed: Seed) -> Self {
         let (d, z) = seed.split();
+        // The owned seed copy is redundant once split (#83, M5).
+        wipe(&mut seed);
         Self::generate_deterministic(d, z)
     }
 
@@ -238,11 +241,21 @@ where
     P: Kem<EncapsulationKey = EncapsulationKey<P>, SharedKeySize = U32> + KemParams,
 {
     fn decapsulate(&self, encapsulated_key: &Ciphertext<P>) -> SharedKey {
-        let mp = self.dk_pke.decrypt(encapsulated_key);
-        let (Kp, rp) = G(&[&mp, &self.ek.h()]);
-        let Kbar = J(&[self.z.as_slice(), encapsulated_key.as_ref()]);
+        // Every intermediate here is secret (`mp` is the decrypted message,
+        // `Kp`/`Kbar` are the two candidate shared secrets, `rp` is the
+        // re-encryption randomness). Wipe each local copy once consumed;
+        // only the selected shared key leaves (#83, M5). Wiping is
+        // unconditional, so it does not branch on the validity check.
+        let mut mp = self.dk_pke.decrypt(encapsulated_key);
+        let (mut Kp, mut rp) = G(&[&mp, &self.ek.h()]);
+        let mut Kbar = J(&[self.z.as_slice(), encapsulated_key.as_ref()]);
         let cp = self.ek.ek_pke().encrypt(&mp, &rp);
-        Kbar.ct_select(&Kp, cp.ct_eq(encapsulated_key))
+        wipe(&mut mp);
+        wipe(&mut rp);
+        let selected = Kbar.ct_select(&Kp, cp.ct_eq(encapsulated_key));
+        wipe(&mut Kp);
+        wipe(&mut Kbar);
+        selected
     }
 }
 

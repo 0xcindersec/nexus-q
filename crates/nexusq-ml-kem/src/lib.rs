@@ -91,6 +91,20 @@ use core::fmt::Debug;
 /// A 32-byte array, defined here for brevity because it is used several times
 pub type B32 = Array<u8, U32>;
 
+/// Best-effort wipe of a secret intermediate before it goes out of scope
+/// (issue #83, finding M5). With the `zeroize` feature this overwrites the
+/// value in place; without it, it is a no-op and no wiping is promised.
+/// This never guarantees physical erasure: copies made by moves, register
+/// spills or callees are outside its reach.
+#[cfg(feature = "zeroize")]
+pub(crate) fn wipe<T: zeroize::Zeroize>(value: &mut T) {
+    value.zeroize();
+}
+
+/// No-op counterpart of the `zeroize`-feature wipe; see above.
+#[cfg(not(feature = "zeroize"))]
+pub(crate) fn wipe<T>(_value: &mut T) {}
+
 /// ML-KEM seeds are decapsulation (private) keys, which are consistently 64-bytes across all
 /// security levels, and are the preferred serialization for representing such keys.
 pub type Seed = Array<u8, U64>;
