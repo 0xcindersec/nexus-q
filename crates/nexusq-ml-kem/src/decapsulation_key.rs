@@ -23,6 +23,41 @@ use rand_core::{TryCryptoRng, TryRng};
 #[cfg(feature = "zeroize")]
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+/// RAII guard for the temporary owned copy of `z` (the implicit-rejection
+/// secret) made while constructing a [`DecapsulationKey`] from expanded
+/// bytes (issue #83, finding M5).
+///
+/// `P::split_dk` only borrows `z` from the caller's expanded encoding, so
+/// construction needs an owned copy for the key itself. Holding that copy
+/// in this guard wipes the temporary on drop — on the normal return and on
+/// every early return (e.g. failed public-key validation in
+/// `from_expanded`) — instead of leaving it in a plain stack slot. The copy
+/// that becomes part of the `DecapsulationKey` is separate and untouched.
+/// Wiping is best-effort and only promised with the `zeroize` feature (see
+/// [`wipe`]); it never guarantees physical erasure.
+struct TemporaryZ(B32);
+
+impl TemporaryZ {
+    fn new(z: &B32) -> Self {
+        Self(z.clone())
+    }
+
+    /// The persistent copy stored in the constructed key.
+    fn boxed_copy(&self) -> MaybeBox<B32> {
+        MaybeBox::new(self.0.clone())
+    }
+
+    fn wipe_now(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+impl Drop for TemporaryZ {
+    fn drop(&mut self) {
+        self.wipe_now();
+    }
+}
+
 /// A `DecapsulationKey` provides the ability to generate a new key pair, and decapsulate an
 /// encapsulated shared key.
 ///
@@ -87,6 +122,8 @@ where
     #[deprecated(since = "0.3.0", note = "use `DecapsulationKey::from_seed` instead")]
     pub fn from_expanded(enc: &ExpandedDecapsulationKey<P>) -> Result<Self, InvalidKey> {
         let (dk_pke, ek_pke, h, z) = P::split_dk(enc);
+        // Guard first: early returns below must wipe the temporary `z` copy.
+        let z = TemporaryZ::new(z);
         let dk_pke = MaybeBox::new(DecryptionKey::from_bytes(dk_pke));
         let ek_pke = EncryptionKey::from_bytes(ek_pke)?;
 
@@ -99,7 +136,7 @@ where
             dk_pke,
             ek,
             d: None,
-            z: MaybeBox::new(z.clone()),
+            z: z.boxed_copy(),
         })
     }
 
@@ -111,6 +148,7 @@ where
     #[doc(hidden)]
     pub fn from_generated_expanded_bytes(enc: &ExpandedDecapsulationKey<P>) -> Self {
         let (dk_pke, ek_pke, _h, z) = P::split_dk(enc);
+        let z = TemporaryZ::new(z);
         let dk_pke = MaybeBox::new(DecryptionKey::from_bytes(dk_pke));
         let ek_pke = EncryptionKey::from_generated_bytes(ek_pke);
         let ek = EncapsulationKey::from_encryption_key(ek_pke);
@@ -118,7 +156,7 @@ where
             dk_pke,
             ek,
             d: None,
-            z: MaybeBox::new(z.clone()),
+            z: z.boxed_copy(),
         }
     }
 
@@ -131,6 +169,7 @@ where
         enc: &ExpandedDecapsulationKey<P>,
     ) -> (Self, EncapsulationKey<P>) {
         let (dk_pke, ek_pke, h, z) = P::split_dk(enc);
+        let z = TemporaryZ::new(z);
         let dk_pke = MaybeBox::new(DecryptionKey::from_bytes(dk_pke));
         let ek_pke = EncryptionKey::from_generated_bytes(ek_pke);
         let ek = EncapsulationKey::from_generated_parts(ek_pke, h);
@@ -140,7 +179,7 @@ where
                 dk_pke,
                 ek,
                 d: None,
-                z: MaybeBox::new(z.clone()),
+                z: z.boxed_copy(),
             },
             public,
         )
@@ -435,5 +474,23 @@ mod debug_redaction_test {
         assert_redacted::<MlKem512>();
         assert_redacted::<MlKem768>();
         assert_redacted::<MlKem1024>();
+    }
+
+    // Canary (#83, M5): the temporary owned `z` copy used while building a
+    // key from expanded bytes is wiped explicitly (and on drop, including
+    // early returns), while the persistent copy stored in the key stays
+    // intact. Drop itself cannot be observed without reading freed memory,
+    // so the explicit wipe that `Drop` delegates to is asserted directly.
+    #[cfg(feature = "zeroize")]
+    #[test]
+    fn temporary_z_wipe_leaves_persistent_copy_intact() {
+        let canary: B32 = [0x5A; 32].into();
+        let mut temporary = TemporaryZ::new(&canary);
+        let persistent = temporary.boxed_copy();
+        assert_eq!(*persistent, canary);
+
+        temporary.wipe_now();
+        assert!(temporary.0.iter().all(|byte| *byte == 0));
+        assert_eq!(*persistent, canary);
     }
 }
