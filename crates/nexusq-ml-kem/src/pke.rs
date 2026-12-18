@@ -1,3 +1,5 @@
+use core::fmt;
+
 use crate::B32;
 use crate::algebra::{
     Ntt, NttInverse, NttMatrix, NttVector, Polynomial, Vector, matrix_sample_ntt, sample_poly_cbd,
@@ -18,12 +20,26 @@ use zeroize::Zeroize;
 
 /// A `DecryptionKey` provides the ability to generate a new key pair, and decrypt an
 /// encrypted value.
-#[derive(Clone, Default, Debug)]
+///
+/// `Debug` output is redacted and never contains the secret vector `s_hat`.
+/// `Clone` exists only because `DecapsulationKey` is `Clone`; it duplicates secret
+/// material in memory.
+#[derive(Clone)]
 pub(crate) struct DecryptionKey<P>
 where
     P: PkeParams,
 {
     s_hat: NttVector<P::K>,
+}
+
+// Manual `Debug` that never formats the secret vector; see issue #302.
+impl<P> fmt::Debug for DecryptionKey<P>
+where
+    P: PkeParams,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DecryptionKey").finish_non_exhaustive()
+    }
 }
 
 impl<P> CtEq for DecryptionKey<P>
@@ -302,5 +318,22 @@ mod test {
         key_inequality_test::<MlKem512>();
         key_inequality_test::<MlKem768>();
         key_inequality_test::<MlKem1024>();
+    }
+
+    #[test]
+    fn decryption_key_debug_output_is_redacted() {
+        extern crate alloc;
+        use alloc::format;
+
+        // Canary: known `d` seed; derived `Debug` would print every `s_hat`
+        // coefficient. Exact-output equality fails if that ever returns.
+        let d: B32 = [0xA5; 32].into();
+        let (dk512, _) = DecryptionKey::<MlKem512>::generate(&d);
+        let (dk768, _) = DecryptionKey::<MlKem768>::generate(&d);
+        let (dk1024, _) = DecryptionKey::<MlKem1024>::generate(&d);
+        assert_eq!(format!("{dk512:?}"), "DecryptionKey { .. }");
+        assert_eq!(format!("{dk768:#?}"), "DecryptionKey { .. }");
+        assert_eq!(format!("{dk1024:?}"), "DecryptionKey { .. }");
+        assert!(!format!("{dk768:?}").contains("s_hat"));
     }
 }
