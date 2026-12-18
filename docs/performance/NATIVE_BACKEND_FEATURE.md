@@ -22,7 +22,7 @@ The fallback is required where the native build is unavailable:
 
 - **wasm32**: no C toolchain/assembly path; `nexusq-wasm` already opts out
   (`default-features = false`) and keeps RustCrypto.
-- **Python binding** (maintenance mode): keeps RustCrypto by default;
+- **Python product** (active, in development): official wheels keep RustCrypto by default;
   `native-backend` remains available as an explicit opt-in there.
 - Targets without a C compiler: the default build needs `cc` (and, through
   the `aws-lc-rs` X25519 component of the ML-KEM-1024 hybrid, CMake).

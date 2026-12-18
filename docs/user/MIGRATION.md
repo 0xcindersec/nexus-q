@@ -73,6 +73,7 @@ mean every client, registry package, SDK, or deployment topology supports it.
 | Enrollment, OCSP/CRL, TSA, HSM | **Partial / library-level** | Host applications must provide listeners, durable state, policy, and operational controls where documented. |
 | Algorithm-based policy enforcement | **Not available** | The policy engine has no condition such as “deny Ed25519” or “require ML-DSA”. |
 | C ABI | **Partial** | Native interoperability surface is intentionally small and does not expose the full Rust migration surface. |
+| Python | **Active product in development** | Reactivated 2026-12-18 under its [API contract](../python/README.md); complete release not shipped yet, do not assume parity today. |
 | Other language bindings | **Maintenance mode** | Limited wrappers; not recommended for new production deployments. |
 | WASM | **Experimental** | Proof of concept, not a general migration surface. |
 
@@ -669,8 +670,11 @@ Do not plan a new migration around assumed SDK parity.
   version/backend/error reporting, vault creation, and vault-format version; it
   does not expose the full key, TLS, inventory, signing, or migration surface.
 - The C++ wrapper is a thin layer over that ABI.
-- Python, Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift, and
-  Dart bindings are in Maintenance Mode, may lag Rust, and are not recommended
+- Python was reactivated on 2026-12-18 as an active product in development
+  (see [NEXUS-Q for Python](../python/README.md)), but its complete release
+  has not shipped yet; do not assume parity with Rust today.
+- Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift, and Dart
+  bindings are in Maintenance Mode, may lag Rust, and are not recommended
   for new production deployments.
 - WASM is experimental.
 

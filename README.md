@@ -70,7 +70,7 @@ It targets browsers and web bundlers and exposes Sealed v1 recipient encryption 
 
 ### Native interoperability
 
-The C ABI and the thin C++ wrapper over it are retained for native integration. They expose only the operations implemented by the C API — not the full Rust surface — and are built from source; no prebuilt SDK runtime binaries are distributed with the v4.2.0 GitHub release, and no C ABI stability commitment is made. Earlier language SDKs remain in maintenance mode and are not part of the Rust or Web distributions above.
+The C ABI and the thin C++ wrapper over it are retained for native integration. They expose only the operations implemented by the C API — not the full Rust surface — and are built from source; no prebuilt SDK runtime binaries are distributed with the v4.2.0 GitHub release, and no C ABI stability commitment is made. Earlier language SDKs remain in maintenance mode and are not part of the Rust or Web distributions above, with one exception: Python was reactivated on 2026-12-18 as an active product in development under its [governance and API contract](docs/python/README.md); its first complete release is targeted at 4.2.0 and has not shipped yet.
 
 ## Capability and maturity matrix
 
