@@ -14,7 +14,7 @@ exclude = ["interop/**"]
 
 [dependencies]
 ml_dsa = { package = "nexusq-ml-dsa", path = "../nexusq-ml-dsa", version = "4.2.0", features = ["pkcs8", "getrandom", "zeroize"] }
-slh_dsa = { package = "slh-dsa", version = "0.2.0-rc.5" }
+slh_dsa = { package = "slh-dsa", version = "0.2.0-rc.5", features = ["zeroize"] }
 ed25519-dalek = { workspace = true, optional = true }
 sha2 = { workspace = true }
 rand = { version = "0.10", optional = true }

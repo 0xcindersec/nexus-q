@@ -49,6 +49,10 @@ jobs:
         run: cargo clippy --workspace --exclude nexusq-py --all-targets --locked -- -D warnings
       - name: Test workspace
         run: cargo test --workspace --exclude nexusq-py --locked
+      - name: Check zeroize is a default feature (standalone crates, #83 M6)
+        run: |
+          cargo test -p nexusq-ml-kem --locked --test zeroize_defaults
+          cargo test -p nexusq-ml-dsa --locked --test zeroize_defaults
       - name: Check RustCrypto fallback (default features off)
         run: |
           cargo check -p nexusq-core -p nexusq-cli -p nexusq-server -p nexusq-c --no-default-features --all-targets --locked
