@@ -4,6 +4,7 @@ use crate::{
     kem::{InvalidKey, Kem, Key, KeyExport, KeySizeUser, TryKeyInit},
     param::{EncapsulationKeySize, KemParams},
     pke::EncryptionKey,
+    wipe,
 };
 use array::sizes::U32;
 use kem::{Ciphertext, Encapsulate, Generate};
@@ -43,8 +44,12 @@ where
     #[cfg_attr(not(feature = "hazmat"), doc(hidden))]
     #[must_use]
     pub fn encapsulate_deterministic(&self, m: &B32) -> (Ciphertext<P>, SharedKey) {
-        let (K, r) = G(&[m, &self.h]);
+        // `r` is the encryption randomness derived from the secret `m`;
+        // wipe the local copy once the ciphertext exists (#83, M5). `m`
+        // itself is borrowed and remains the caller's to wipe.
+        let (K, mut r) = G(&[m, &self.h]);
         let c = self.ek_pke.encrypt(m, &r);
+        wipe(&mut r);
         (c, K)
     }
 
@@ -97,8 +102,12 @@ where
     where
         R: CryptoRng + ?Sized,
     {
-        let m = B32::generate_from_rng(rng);
-        self.encapsulate_deterministic(&m)
+        // `m` alone recomputes the shared secret from the public key;
+        // wipe the owned copy after encapsulation (#83, M5).
+        let mut m = B32::generate_from_rng(rng);
+        let encapsulated = self.encapsulate_deterministic(&m);
+        wipe(&mut m);
+        encapsulated
     }
 }
 

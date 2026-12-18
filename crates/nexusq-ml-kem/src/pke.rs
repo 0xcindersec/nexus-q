@@ -1,6 +1,5 @@
 use core::fmt;
 
-use crate::B32;
 use crate::algebra::{
     Ntt, NttInverse, NttMatrix, NttVector, Polynomial, Vector, matrix_sample_ntt, sample_poly_cbd,
     sample_poly_vec_cbd,
@@ -8,6 +7,7 @@ use crate::algebra::{
 use crate::compress::Compress;
 use crate::crypto::{G, PRF};
 use crate::param::{EncodedDecryptionKey, EncodedEncryptionKey, PkeParams};
+use crate::{B32, wipe};
 use array::typenum::{U1, Unsigned};
 use kem::{Ciphertext, InvalidKey};
 use module_lattice::{
@@ -72,6 +72,23 @@ where
     }
 }
 
+// Wipe on drop as well (issue #83, finding M5): a `DecryptionKey` discarded
+// during partial construction (e.g. expanded-key parsing that later fails
+// validation) must not leave `s_hat` in freed memory. Best-effort only;
+// copies made by `Clone`/moves are separate allocations.
+#[cfg(feature = "zeroize")]
+impl<P> Drop for DecryptionKey<P>
+where
+    P: PkeParams,
+{
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+#[cfg(feature = "zeroize")]
+impl<P> zeroize::ZeroizeOnDrop for DecryptionKey<P> where P: PkeParams {}
+
 impl<P> DecryptionKey<P>
 where
     P: PkeParams,
@@ -79,21 +96,30 @@ where
     /// Generate a new random decryption key according to the `K-PKE.KeyGen` procedure.
     // Algorithm 12. K-PKE.KeyGen()
     pub(crate) fn generate(d: &B32) -> (Self, EncryptionKey<P>) {
-        // Generate random seeds
+        // Generate random seeds. `sigma` is secret: it deterministically
+        // regenerates `s` and `e`, so wipe it and the sampled vectors once
+        // their NTT forms exist (issue #83, finding M5).
         let k = P::K::U8;
-        let (rho, sigma) = G(&[&d[..], &[k]]);
+        let (rho, mut sigma) = G(&[&d[..], &[k]]);
 
         // Sample pseudo-random matrix and vectors
         let A_hat: NttMatrix<P::K> = matrix_sample_ntt(&rho, false);
-        let s: Vector<P::K> = sample_poly_vec_cbd::<P::Eta1, P::K>(&sigma, 0);
-        let e: Vector<P::K> = sample_poly_vec_cbd::<P::Eta1, P::K>(&sigma, P::K::U8);
+        let mut s: Vector<P::K> = sample_poly_vec_cbd::<P::Eta1, P::K>(&sigma, 0);
+        let mut e: Vector<P::K> = sample_poly_vec_cbd::<P::Eta1, P::K>(&sigma, P::K::U8);
+        wipe(&mut sigma);
 
         // NTT the vectors
         let s_hat = s.ntt();
-        let e_hat = e.ntt();
+        wipe(&mut s);
+        let mut e_hat = e.ntt();
+        wipe(&mut e);
 
-        // Compute the public value
-        let t_hat = &(&A_hat * &s_hat) + &e_hat;
+        // Compute the public value; the `A_hat * s_hat` product is a secret
+        // intermediate even though `t_hat` itself is public.
+        let mut a_s_hat = &A_hat * &s_hat;
+        let t_hat = &a_s_hat + &e_hat;
+        wipe(&mut a_s_hat);
+        wipe(&mut e_hat);
 
         // Assemble the keys
         let dk = DecryptionKey { s_hat };
@@ -113,9 +139,14 @@ where
         v.decompress::<P::Dv>();
 
         let u_hat = u.ntt();
-        let sTu = (&self.s_hat * &u_hat).ntt_inverse();
+        // `sTu` and `w` are secret intermediates: `w` encodes the decrypted
+        // message. Wipe both once the message bytes exist (#83, M5).
+        let mut sTu = (&self.s_hat * &u_hat).ntt_inverse();
         let mut w = &v - &sTu;
-        Encode::<U1>::encode(w.compress::<U1>())
+        wipe(&mut sTu);
+        let message = Encode::<U1>::encode(w.compress::<U1>());
+        wipe(&mut w);
+        message
     }
 
     /// Represent this decryption key as a byte array `(s_hat)`
@@ -148,25 +179,41 @@ where
     /// Encrypt the specified message for the holder of the corresponding decryption key, using the
     /// provided randomness, according the `K-PKE.Encrypt` procedure.
     pub(crate) fn encrypt(&self, message: &B32, randomness: &B32) -> Ciphertext<P> {
-        let r = sample_poly_vec_cbd::<P::Eta1, P::K>(randomness, 0);
-        let e1 = sample_poly_vec_cbd::<P::Eta2, P::K>(randomness, P::K::U8);
+        // `r`, `e1`, `e2`, `mu` and every product derived from `r` are
+        // secret intermediates (knowledge of `r` or the uncompressed `v`
+        // recovers the message); wipe each once consumed (#83, M5).
+        // `randomness` itself is borrowed and remains the caller's to wipe.
+        let mut r = sample_poly_vec_cbd::<P::Eta1, P::K>(randomness, 0);
+        let mut e1 = sample_poly_vec_cbd::<P::Eta2, P::K>(randomness, P::K::U8);
 
-        let prf_output = PRF::<P::Eta2>(randomness, 2 * P::K::U8);
-        let e2: Polynomial = sample_poly_cbd::<P::Eta2>(&prf_output);
+        let mut prf_output = PRF::<P::Eta2>(randomness, 2 * P::K::U8);
+        let mut e2: Polynomial = sample_poly_cbd::<P::Eta2>(&prf_output);
+        wipe(&mut prf_output);
 
         let A_hat_t: NttMatrix<P::K> = matrix_sample_ntt(&self.rho, true);
-        let r_hat: NttVector<P::K> = r.ntt();
-        let ATr: Vector<P::K> = (&A_hat_t * &r_hat).ntt_inverse();
-        let mut u = ATr + e1;
+        let mut r_hat: NttVector<P::K> = r.ntt();
+        wipe(&mut r);
+        let mut ATr: Vector<P::K> = (&A_hat_t * &r_hat).ntt_inverse();
+        let mut u = &ATr + &e1;
+        wipe(&mut ATr);
+        wipe(&mut e1);
 
         let mut mu: Polynomial = Encode::<U1>::decode(message);
         mu.decompress::<U1>();
 
-        let tTr: Polynomial = (&self.t_hat * &r_hat).ntt_inverse();
-        let mut v = &(&tTr + &e2) + &mu;
+        let mut tTr: Polynomial = (&self.t_hat * &r_hat).ntt_inverse();
+        wipe(&mut r_hat);
+        let mut tTr_e2 = &tTr + &e2;
+        let mut v = &tTr_e2 + &mu;
+        wipe(&mut tTr);
+        wipe(&mut e2);
+        wipe(&mut tTr_e2);
+        wipe(&mut mu);
 
         let c1 = Encode::<P::Du>::encode(u.compress::<P::Du>());
         let c2 = Encode::<P::Dv>::encode(v.compress::<P::Dv>());
+        wipe(&mut u);
+        wipe(&mut v);
         P::concat_ct(c1, c2)
     }
 
@@ -318,6 +365,27 @@ mod test {
         key_inequality_test::<MlKem512>();
         key_inequality_test::<MlKem768>();
         key_inequality_test::<MlKem1024>();
+    }
+
+    // Canary (#83, M5): explicit zeroization observably wipes the secret
+    // vector, and `DecryptionKey` is `ZeroizeOnDrop` so partial-construction
+    // discards wipe too. Drop itself cannot be observed without reading
+    // freed memory, so the trait bound is asserted at compile time.
+    #[cfg(feature = "zeroize")]
+    #[test]
+    fn decryption_key_zeroize_wipes_secret_vector() {
+        use zeroize::{Zeroize, ZeroizeOnDrop};
+
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+        assert_zeroize_on_drop::<DecryptionKey<MlKem512>>();
+        assert_zeroize_on_drop::<DecryptionKey<MlKem768>>();
+        assert_zeroize_on_drop::<DecryptionKey<MlKem1024>>();
+
+        let d: B32 = [0xA5; 32].into();
+        let (mut dk, _) = DecryptionKey::<MlKem768>::generate(&d);
+        assert!(dk.to_bytes().iter().any(|byte| *byte != 0));
+        dk.zeroize();
+        assert!(dk.to_bytes().iter().all(|byte| *byte == 0));
     }
 
     #[test]
