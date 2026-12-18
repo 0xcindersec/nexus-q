@@ -156,6 +156,18 @@ NEXUS-Q also powers independent desktop applications that bring its cryptographi
 <p><a href="https://github.com/lecodev-26/nexus-q-sign">Explore the repository</a></p>
 </td>
 </tr>
+<tr>
+<td align="center" valign="top" width="50%">
+<a href="https://github.com/lecodev-26/nexus-q-password">
+<img src="assets/apps/nexus-q-password-logo.png" alt="NEXUS-Q Password logo" width="180">
+</a>
+<h3><a href="https://github.com/lecodev-26/nexus-q-password">NEXUS-Q Password</a></h3>
+<p>A local-first desktop password manager for generating strong passwords and managing credentials in a locally encrypted vault, protected with Argon2id and XChaCha20-Poly1305. No cloud account or network connection is required.</p>
+<p><a href="https://github.com/lecodev-26/nexus-q-password">Explore the repository</a></p>
+</td>
+<td align="center" valign="top" width="50%">
+</td>
+</tr>
 </table>
 
 For installation instructions, platform availability, screenshots, security limitations and release status, visit each application's repository. Their documentation is maintained independently so that product-specific information stays accurate.
