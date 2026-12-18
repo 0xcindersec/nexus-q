@@ -2,11 +2,12 @@
 
 **Status: maintenance mode.** These packages are retained in the repository as historical work and may be reconsidered in a future project phase. They are not part of the actively maintained NEXUS-Q product surface.
 
+Python is **not** in this inventory anymore: by explicit project decision on 2026-12-18 it was reactivated as an active product in development, with its own API contract, CI, security gates and release ownership. See [NEXUS-Q for Python](../python/README.md). That decision applies to Python only; every binding listed below remains in maintenance mode.
+
 ## Inventory
 
 | Language / ecosystem | Repository location | Status |
 |---|---|---|
-| Python | `crates/nexusq-py` | Maintenance mode |
 | Go | `bindings/go` | Maintenance mode |
 | Java | `bindings/java` | Maintenance mode |
 | Kotlin | `bindings/kotlin` | Maintenance mode |
@@ -28,4 +29,4 @@
 
 ## Supported integration path
 
-Rust is the sole actively maintained development ecosystem. Use the Rust crates, CLI or server for supported functionality. The C ABI remains available as a low-level native interoperability boundary. See [the SDK guide](../user/SDK.md) and [installation instructions](../user/INSTALLATION.md).
+Rust is the primary actively maintained development ecosystem, and Python is an active product in development under its [governance and API contract](../python/README.md) (the complete Python release has not shipped yet). Use the Rust crates, CLI or server for supported functionality today. The C ABI remains available as a low-level native interoperability boundary. See [the SDK guide](../user/SDK.md) and [installation instructions](../user/INSTALLATION.md).

@@ -7,7 +7,9 @@ This crate exposes a C ABI interface over the NEXUS-Q core so native
 applications can use ML-KEM key encapsulation and ML-DSA signatures
 without a Rust toolchain at the call site. It is the native interop
 surface of the project; the language SDKs built on top of it are in
-Maintenance Mode, and no prebuilt SDK runtime binaries are distributed
+Maintenance Mode (Python, which binds the core directly via PyO3, was
+reactivated separately as an active product in development), and no
+prebuilt SDK runtime binaries are distributed
 with current releases.
 
 ## Usage

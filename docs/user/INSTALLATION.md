@@ -19,7 +19,7 @@ The `nexusq` metacrate groups the published Rust library crates (`nexusq-core`, 
 
 ## Historical packages — maintenance mode
 
-Previously published packages for Python, Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift and Dart are retained in their respective registries. They are not part of the actively maintained release scope, may expose only a limited subset of the Rust engine, and are not recommended for new production deployments. No routine updates or new releases are planned; existing packages are not being removed or unpublished. See [Legacy language bindings](../legacy-bindings/README.md) for details.
+Previously published packages for Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift and Dart are retained in their respective registries. They are not part of the actively maintained release scope, may expose only a limited subset of the Rust engine, and are not recommended for new production deployments. No routine updates or new releases are planned; existing packages are not being removed or unpublished. See [Legacy language bindings](../legacy-bindings/README.md) for details. Python is the exception: it was reactivated on 2026-12-18 as an active product in development (see [NEXUS-Q for Python](../python/README.md)); the currently published PyPI package is still the historical limited binding until the first complete release, targeted at 4.2.0.
 
 ## From source
 

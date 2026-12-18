@@ -25,7 +25,7 @@ This guide describes the current implemented surface. Features described as CI-o
 
 ## Current support boundary
 
-The supported product includes the Rust core, CLI, authenticated HTTP server and C ABI for native interoperability. Historical language bindings are retained in maintenance mode and are not recommended for new production deployments; see the [legacy bindings inventory](../legacy-bindings/README.md).
+The supported product includes the Rust core, CLI, authenticated HTTP server and C ABI for native interoperability. Python was reactivated on 2026-12-18 as an active product in development under its [governance and API contract](../python/README.md); its complete release has not shipped yet. The other historical language bindings are retained in maintenance mode and are not recommended for new production deployments; see the [legacy bindings inventory](../legacy-bindings/README.md).
 
 The default server bind is loopback. `nexusq-server` can terminate hybrid TLS 1.3 natively when `NEXUSQ_TLS_CERT_FILE` and `NEXUSQ_TLS_KEY_FILE` are configured; otherwise, remote exposure requires a trusted TLS termination boundary. Hybrid key establishment still uses a classical leaf certificate in the current server and proxy. See the [Migration Guide](MIGRATION.md).
 
@@ -36,4 +36,4 @@ Never put production passwords, bearer tokens, private keys, vault files, or gen
 
 ## Project maintenance scope
 
-Rust is the sole actively maintained development ecosystem. Historical language bindings are retained in maintenance mode; see [Legacy language bindings](../legacy-bindings/README.md).
+Rust is the primary actively maintained development ecosystem; Python is an active product in development (see [NEXUS-Q for Python](../python/README.md)). The other historical language bindings are retained in maintenance mode; see [Legacy language bindings](../legacy-bindings/README.md).

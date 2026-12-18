@@ -8,7 +8,7 @@ Use `.github/workflows/publish-packages.yml` with its explicit confirmation inpu
 
 ## Historical bindings
 
-Python, Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift and Dart packages are in maintenance mode. Their existing registry versions remain available; they are not published as part of routine releases. A future one-off publication requires an explicit project decision and a dedicated review of that ecosystem's build, provenance, credentials and compatibility.
+Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift and Dart packages are in maintenance mode. Python is not: it was reactivated on 2026-12-18 as an active product in development, and its PyPI publication follows the ownership and gates in [NEXUS-Q for Python](../python/README.md) (trusted publishing and attestations are a later phase; nothing is published by the governance decision itself). Their existing registry versions remain available; they are not published as part of routine releases. A future one-off publication requires an explicit project decision and a dedicated review of that ecosystem's build, provenance, credentials and compatibility.
 
 The former multi-registry `publicar.sh` release script has been retired. It required credentials and tooling for ecosystems that are no longer in the supported release scope. Do not use old copies of that script or manually repeat its multi-registry sequence.
 
