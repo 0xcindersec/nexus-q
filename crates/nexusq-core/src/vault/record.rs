@@ -11,6 +11,7 @@
 //! See `docs/KEY_MANAGEMENT.md` §4 and `docs/STORAGE.md` §4.
 
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroize;
 
 use super::{Algorithm, KeyId, KeyMetadata, KeyStatus, Origin, Purpose};
 
@@ -58,7 +59,7 @@ pub enum RecordValidationError {
 /// The three variants describe *what kind* of material is stored, so
 /// that the vault can apply the right size and shape checks without
 /// having to know the algorithm in advance.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WrappedKeyMaterial {
     /// Symmetric key material (AES, ChaCha20).
     ///
@@ -111,10 +112,50 @@ impl WrappedKeyMaterial {
             Self::HardwareHandle(_) => "hardware_handle",
         }
     }
+
+    /// Overwrites the wrapped bytes with zeros in place, keeping the
+    /// length so callers (and tests) can observe the wipe before the
+    /// buffer is released. Best effort only: copies left behind by
+    /// earlier reallocations, clones, or serialization are not reached.
+    pub(crate) fn zeroize_in_place(&mut self) {
+        let bytes = match self {
+            Self::Symmetric(b) | Self::Asymmetric(b) | Self::HardwareHandle(b) => b,
+        };
+        for byte in bytes.iter_mut() {
+            byte.zeroize();
+        }
+    }
+
+    /// Zeroizes the wrapped bytes (including spare capacity) and clears
+    /// the buffer, preserving the variant. Used by key destruction
+    /// before the allocation is released. Best effort only; see
+    /// [`Self::zeroize_in_place`].
+    pub(crate) fn zeroize_and_clear(&mut self) {
+        self.zeroize_in_place();
+        let bytes = match self {
+            Self::Symmetric(b) | Self::Asymmetric(b) | Self::HardwareHandle(b) => b,
+        };
+        // `Vec::zeroize` also wipes spare capacity, then clears.
+        bytes.zeroize();
+        debug_assert!(bytes.is_empty());
+    }
+}
+
+/// Wrapped material is secret-classified: `Debug` never prints the
+/// bytes, only the variant kind and length. Future Python `repr` must
+/// not delegate to this `Debug` either; it needs its own redaction.
+impl std::fmt::Debug for WrappedKeyMaterial {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WrappedKeyMaterial")
+            .field("kind", &self.kind())
+            .field("len", &self.len())
+            .field("material", &"[REDACTED]")
+            .finish()
+    }
 }
 
 /// A key in the vault: metadata plus wrapped material.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyRecord {
     /// Everything the vault knows about the key, except the material.
     pub metadata: KeyMetadata,
@@ -131,6 +172,22 @@ pub struct KeyRecord {
     /// `None` for symmetric algorithms, which have no public half.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public_key_bytes: Option<Vec<u8>>,
+}
+
+/// Manual `Debug`: metadata is shown, wrapped material is redacted by
+/// [`WrappedKeyMaterial`]'s own `Debug`, and public-key bytes are
+/// reported by length only so no byte material reaches logs.
+impl std::fmt::Debug for KeyRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KeyRecord")
+            .field("metadata", &self.metadata)
+            .field("material", &self.material)
+            .field(
+                "public_key_bytes",
+                &self.public_key_bytes.as_ref().map(|b| b.len()),
+            )
+            .finish()
+    }
 }
 
 impl KeyRecord {
@@ -441,5 +498,71 @@ mod tests {
             record.validate(),
             Err(RecordValidationError::RotationBeforeCreation)
         ));
+    }
+
+    // Canary byte 0xA5 = 165 decimal; a derived Debug would print it.
+    const CANARY: u8 = 0xA5;
+
+    #[test]
+    fn wrapped_material_debug_redacts_bytes_all_variants() {
+        for material in [
+            WrappedKeyMaterial::Symmetric(vec![CANARY; 32]),
+            WrappedKeyMaterial::Asymmetric(vec![CANARY; 64]),
+            WrappedKeyMaterial::HardwareHandle(vec![CANARY; 16]),
+        ] {
+            for rendered in [format!("{material:?}"), format!("{material:#?}")] {
+                assert!(
+                    !rendered.contains("165, 165, 165"),
+                    "canary leaked: {rendered}"
+                );
+                assert!(rendered.contains("[REDACTED]"), "{rendered}");
+                assert!(rendered.contains(material.kind()), "{rendered}");
+            }
+        }
+    }
+
+    #[test]
+    fn key_record_debug_redacts_material_public_key_and_attestation() {
+        let mut md = sample_metadata();
+        // Fixed id so the canary substring checks cannot false-positive
+        // on random hex.
+        md.key_id = "nqk_ed25519_00000000000000000000000000000000"
+            .parse()
+            .unwrap();
+        md.attestation = Some(vec![0xC3; 24]); // 195 decimal
+        let record = KeyRecord::with_public_key(
+            md,
+            WrappedKeyMaterial::Asymmetric(vec![CANARY; 64]),
+            vec![0x5A; 32], // 90 decimal
+        );
+        for rendered in [format!("{record:?}"), format!("{record:#?}")] {
+            for leaked in ["165, 165, 165", "195, 195, 195", "90, 90, 90"] {
+                assert!(!rendered.contains(leaked), "canary leaked: {rendered}");
+            }
+            assert!(rendered.contains("[REDACTED]"), "{rendered}");
+        }
+    }
+
+    #[test]
+    fn zeroize_in_place_overwrites_bytes_before_release() {
+        let mut material = WrappedKeyMaterial::Asymmetric(vec![CANARY; 64]);
+        material.zeroize_in_place();
+        // Length is retained so the wipe itself is observable.
+        assert_eq!(material.len(), 64);
+        assert!(material.bytes().iter().all(|b| *b == 0));
+    }
+
+    #[test]
+    fn zeroize_and_clear_empties_and_preserves_variant() {
+        for mut material in [
+            WrappedKeyMaterial::Symmetric(vec![CANARY; 32]),
+            WrappedKeyMaterial::Asymmetric(vec![CANARY; 64]),
+            WrappedKeyMaterial::HardwareHandle(vec![CANARY; 16]),
+        ] {
+            let kind = material.kind();
+            material.zeroize_and_clear();
+            assert!(material.is_empty());
+            assert_eq!(material.kind(), kind);
+        }
     }
 }

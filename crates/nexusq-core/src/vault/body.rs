@@ -102,7 +102,7 @@ pub struct VaultMetadata {
 }
 
 /// The decrypted content of a vault file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultBody {
     /// Metadata about the vault.
     pub metadata: VaultMetadata,
@@ -159,6 +159,26 @@ pub struct VaultBody {
     /// Epoch used for newly appended audit events. Missing means legacy KEK-derived epoch 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audit_current_epoch: Option<[u8; 16]>,
+}
+
+/// Manual `Debug`: key records and audit epochs redact their own
+/// material; the audit anchor and revoked-credential hashes are
+/// reported by length/count only. No wrapped or audit key bytes reach
+/// logs through a body, session, or lock-error debug print.
+impl std::fmt::Debug for VaultBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VaultBody")
+            .field("metadata", &self.metadata)
+            .field("keys", &self.keys)
+            .field("identities", &self.identities)
+            .field("policies", &self.policies)
+            .field("audit_dir", &self.audit_dir)
+            .field("audit_anchor", &self.audit_anchor.as_ref().map(|b| b.len()))
+            .field("revoked_credentials", &self.revoked_credentials.len())
+            .field("audit_key_epochs", &self.audit_key_epochs)
+            .field("audit_current_epoch", &self.audit_current_epoch)
+            .finish()
+    }
 }
 
 impl VaultBody {
@@ -330,5 +350,27 @@ mod tests {
     #[test]
     fn current_schema_version_is_one() {
         assert_eq!(CURRENT_SCHEMA_VERSION, 1);
+    }
+
+    #[test]
+    fn body_debug_redacts_wrapped_and_audit_material() {
+        // Canary bytes: wrapped 0xA5 (165), audit key 0xC3 (195),
+        // audit anchor 0x5A (90). A derived Debug would print them.
+        let mut record = sample_record();
+        record.metadata.key_id = "nqk_ed25519_00000000000000000000000000000000"
+            .parse()
+            .unwrap();
+        record.material = WrappedKeyMaterial::Asymmetric(vec![0xA5; 64]);
+        let mut body = VaultBody::new(sample_metadata());
+        body.keys.push(record);
+        body.audit_anchor = Some(vec![0x5A; 32]);
+        body.revoked_credentials = vec![vec![0x5A; 32]];
+        body.audit_key_epochs = vec![AuditKeyEpoch::new([7; 16], [0xC3; 32])];
+        for rendered in [format!("{body:?}"), format!("{body:#?}")] {
+            for leaked in ["165, 165, 165", "195, 195, 195", "90, 90, 90"] {
+                assert!(!rendered.contains(leaked), "canary leaked: {rendered}");
+            }
+            assert!(rendered.contains("[REDACTED]"), "{rendered}");
+        }
     }
 }
