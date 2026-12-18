@@ -12,7 +12,7 @@ use sha3::{Digest, Sha3_256};
 #[cfg(not(feature = "native-backend"))]
 use x25519_dalek::EphemeralSecret;
 use x25519_dalek::{PublicKey as X25519Public, StaticSecret};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::kem::{KemError, SHARED_SECRET_LEN};
 
@@ -142,9 +142,10 @@ impl PreparedPublicKey {
     ///
     /// # Errors
     ///
-    /// On error `shared_secret_out` is zeroed, so no stale or partial secret
-    /// can be mistaken for a result; `ciphertext_out` may hold a partial
-    /// (public) ciphertext and must be discarded. The caller owns wiping
+    /// On error `shared_secret_out` is explicitly zeroized (not merely
+    /// overwritten with zeros), so no stale or partial secret can be
+    /// mistaken for a result; `ciphertext_out` may hold a partial (public)
+    /// ciphertext and must be discarded. The caller owns wiping
     /// `shared_secret_out` after a successful call (#83, M5).
     pub fn encapsulate_prepared_into(
         &self,
@@ -153,7 +154,7 @@ impl PreparedPublicKey {
     ) -> Result<(), KemError> {
         let result = self.encapsulate_prepared_into_inner(ciphertext_out, shared_secret_out);
         if result.is_err() {
-            shared_secret_out.fill(0);
+            shared_secret_out.zeroize();
         }
         result
     }
@@ -397,9 +398,10 @@ pub fn decapsulate(
 ///
 /// # Errors
 ///
-/// On error `shared_secret_out` is zeroed, so no stale secret from a previous
-/// call can be mistaken for a result. The caller owns wiping
-/// `shared_secret_out` after a successful call (#83, M5).
+/// On error `shared_secret_out` is explicitly zeroized (not merely
+/// overwritten with zeros), so no stale secret from a previous call can be
+/// mistaken for a result. The caller owns wiping `shared_secret_out` after
+/// a successful call (#83, M5).
 pub fn decapsulate_into(
     pair: &KeyPair,
     ciphertext: &[u8],
@@ -407,7 +409,7 @@ pub fn decapsulate_into(
 ) -> Result<(), KemError> {
     let result = decapsulate_into_inner(pair, ciphertext, shared_secret_out);
     if result.is_err() {
-        shared_secret_out.fill(0);
+        shared_secret_out.zeroize();
     }
     result
 }
