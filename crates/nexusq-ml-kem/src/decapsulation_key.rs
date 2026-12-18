@@ -16,6 +16,7 @@ use module_lattice::{
     MaybeBox,
     ctutils::{CtEq, CtSelect},
 };
+use core::fmt;
 use rand_core::{TryCryptoRng, TryRng};
 
 #[cfg(feature = "zeroize")]
@@ -23,7 +24,15 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 
 /// A `DecapsulationKey` provides the ability to generate a new key pair, and decapsulate an
 /// encapsulated shared key.
-#[derive(Clone, Debug)]
+///
+/// `Debug` output is redacted and never contains key material: formatting a
+/// `DecapsulationKey` with `{:?}` or `{:#?}` (directly, nested in another type, or in a
+/// log/error message) prints only `DecapsulationKey { .. }`.
+///
+/// `Clone` duplicates the secret key material in memory; each copy is an independent
+/// secret that must be protected (and, with the `zeroize` feature, is zeroized on drop).
+/// Prefer moving or borrowing a key over cloning it.
+#[derive(Clone)]
 pub struct DecapsulationKey<P>
 where
     P: KemParams,
@@ -39,6 +48,18 @@ where
 
     /// Random string used during the implicit rejection process.
     z: MaybeBox<B32>,
+}
+
+// Manual `Debug` that never formats secret material (`dk_pke`, `d`, `z`), mirroring
+// `nexusq-ml-dsa`'s `SigningKey`. The derived impl printed the full seed and the
+// secret vector coefficients; see issue #302.
+impl<P> fmt::Debug for DecapsulationKey<P>
+where
+    P: KemParams,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DecapsulationKey").finish_non_exhaustive()
+    }
 }
 
 impl<P> DecapsulationKey<P>
@@ -324,5 +345,76 @@ where
         let dk_pke = self.dk_pke.to_bytes();
         let ek = self.ek.to_bytes();
         P::concat_dk(dk_pke, ek, self.ek.h(), *self.z)
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction_test {
+    extern crate alloc;
+
+    use super::*;
+    use crate::{MlKem512, MlKem768, MlKem1024};
+    use alloc::format;
+
+    /// Canary seed: `d = [0xA5; 32]`, `z = [0x5A; 32]`. If derived `Debug` ever
+    /// returns, the output contains the decimal byte sequences `165`/`90` and the
+    /// field names, and these tests fail.
+    fn canary_seed() -> Seed {
+        let mut seed = [0u8; 64];
+        seed[..32].fill(0xA5);
+        seed[32..].fill(0x5A);
+        seed.into()
+    }
+
+    fn assert_redacted<P>()
+    where
+        P: KemParams,
+    {
+        let dk = DecapsulationKey::<P>::from_seed(canary_seed());
+
+        // Direct formatting, both `{:?}` and `{:#?}`.
+        assert_eq!(format!("{dk:?}"), "DecapsulationKey { .. }");
+        assert_eq!(format!("{dk:#?}"), "DecapsulationKey { .. }");
+
+        // Nested in a tuple and in a wrapper type deriving `Debug` (the shape a
+        // log line or error type would take).
+        #[derive(Debug)]
+        struct Wrapper<P: KemParams>(DecapsulationKey<P>);
+        let nested = format!("{:?}", (Wrapper(dk.clone()),));
+        assert_eq!(nested, "(Wrapper(DecapsulationKey { .. }),)");
+
+        // Log/error-style message embedding the key.
+        let message = format!("decapsulation failed for key {dk:?}");
+        assert_eq!(message, "decapsulation failed for key DecapsulationKey { .. }");
+
+        // Belt and braces: no canary bytes or internal field names anywhere.
+        for output in [&nested, &message] {
+            for forbidden in ["165", "90", "Array", "MaybeBox", "dk_pke", "s_hat"] {
+                assert!(
+                    !output.contains(forbidden),
+                    "Debug output leaked {forbidden}: {output}"
+                );
+            }
+        }
+
+        // Expanded form (`d` is `None`; `z` and `s_hat` must still not print).
+        #[allow(deprecated)]
+        let expanded = dk.to_expanded_bytes();
+        let dk_expanded = DecapsulationKey::<P>::from_generated_expanded_bytes(&expanded);
+        assert_eq!(format!("{dk_expanded:?}"), "DecapsulationKey { .. }");
+        assert_eq!(format!("{dk_expanded:#?}"), "DecapsulationKey { .. }");
+
+        // The public encapsulation key is public material and keeps its
+        // informative `Debug` output.
+        let ek_debug = format!("{:?}", dk.encapsulation_key());
+        assert!(ek_debug.contains("EncapsulationKey"));
+        assert_ne!(ek_debug, "EncapsulationKey { .. }");
+    }
+
+    #[test]
+    fn debug_output_is_redacted() {
+        assert_redacted::<MlKem512>();
+        assert_redacted::<MlKem768>();
+        assert_redacted::<MlKem1024>();
     }
 }
