@@ -245,12 +245,24 @@ pub struct Session {
 }
 
 /// A failed session lock that retains ownership of the still-unlocked session.
-#[derive(Debug, thiserror::Error)]
+#[derive(thiserror::Error)]
 #[error("failed to lock vault session: {source}")]
 pub struct SessionLockError {
     session: Box<Session>,
     #[source]
     source: VaultError,
+}
+
+/// Manual `Debug`: the retained session is never printed, so no vault
+/// body, wrapped material, or KEK can reach logs through this error.
+/// `Display` likewise carries only the underlying error.
+impl std::fmt::Debug for SessionLockError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionLockError")
+            .field("session", &"[REDACTED]")
+            .field("source", &self.source)
+            .finish()
+    }
 }
 
 impl SessionLockError {
@@ -1752,9 +1764,27 @@ impl Session {
 
     /// Destroys a key.
     ///
-    /// The key material is dropped and the record moves to `Destroyed`.
-    /// This is **irreversible**: data protected by this key becomes
-    /// permanently unreadable.
+    /// The wrapped key material is zeroized in place (best effort,
+    /// including spare capacity) before its buffer is released, and
+    /// the record moves to `Destroyed`. This is **irreversible**:
+    /// data protected by this key becomes permanently unreadable
+    /// once the destruction is persisted.
+    ///
+    /// # Persistence semantics
+    ///
+    /// Destruction is **in memory only** until the session is locked
+    /// successfully ([`Session::lock`]/[`Session::lock_recoverable`]
+    /// persists the body). Dropping the session without locking
+    /// leaves the vault file unchanged, with the material still in
+    /// it. Prior copies — clones, serialized bodies, backups, and
+    /// snapshots — are not touched and keep their material; this
+    /// operation makes no claim about them, and zeroization is not
+    /// a guarantee of physical erasure.
+    ///
+    /// If the audit append after the wipe fails, an error is
+    /// returned but the in-memory destruction is **not** rolled
+    /// back; persistence of the session is then blocked, so the
+    /// file may retain the material.
     ///
     /// The caller must pass [`DestructionConfirmation::Explicit`] to
     /// acknowledge the irreversibility.
@@ -1764,6 +1794,8 @@ impl Session {
     /// Returns [`VaultError::Lifecycle`] with
     /// [`LifecycleError::KeyNotFound`] if the key does not exist, or
     /// [`LifecycleError::Terminal`] if it is already destroyed.
+    /// Checks run before any mutation, so those errors leave every
+    /// record's material untouched.
     pub fn destroy_key(
         &mut self,
         key_id: &KeyId,
@@ -1795,10 +1827,13 @@ impl Session {
             .into());
         }
 
-        // Drop the wrapped material by replacing it with an empty
-        // variant of the same shape. The previous Vec is freed; if the
-        // type gains a Drop impl with zeroization later, this will wipe
-        // the bytes before release.
+        // Zeroize the wrapped bytes (and spare capacity) before
+        // releasing the buffer, then replace the material with an
+        // empty variant of the same shape. Best effort only: prior
+        // clones, serialized copies, backups, and snapshots are not
+        // reached, and the destruction is durable only after a
+        // successful lock persists the body.
+        record.material.zeroize_and_clear();
         let empty = match record.material {
             super::record::WrappedKeyMaterial::Symmetric(_) => {
                 super::record::WrappedKeyMaterial::Symmetric(Vec::new())
@@ -3064,6 +3099,111 @@ mod tests {
         // Cannot activate either.
         let err = session.activate_key(&id).unwrap_err();
         assert!(matches!(err, VaultError::Lifecycle(_)));
+    }
+
+    #[test]
+    fn destroy_key_error_paths_leave_material_untouched() {
+        let dir = TempDir::new().unwrap();
+        let path = temp_path(&dir, "test.nqv");
+        Vault::create(&path, b"pw", None).unwrap();
+        let vault = Vault::open(&path).unwrap();
+        let mut session = vault.unlock(b"pw").unwrap();
+        let id = make_active(&mut session);
+        let len_before = session.find_key(&id).unwrap().material.len();
+        assert!(len_before > 0);
+
+        let missing: KeyId = "nqk_ed25519_00000000000000000000000000000000"
+            .parse()
+            .unwrap();
+        assert!(
+            session
+                .destroy_key(&missing, DestructionConfirmation::Explicit)
+                .is_err()
+        );
+        assert_eq!(session.find_key(&id).unwrap().material.len(), len_before);
+        assert_eq!(session.find_key(&id).unwrap().status(), KeyStatus::Active);
+    }
+
+    #[test]
+    fn destroy_key_is_in_memory_until_lock_persists_it() {
+        let dir = TempDir::new().unwrap();
+        let path = temp_path(&dir, "test.nqv");
+        Vault::create(&path, b"pw", None).unwrap();
+        let id = {
+            let vault = Vault::open(&path).unwrap();
+            let mut session = vault.unlock(b"pw").unwrap();
+            let id = make_active(&mut session);
+            session.lock().unwrap();
+            id
+        };
+
+        // Destroy, then drop without locking: the file is unchanged.
+        {
+            let vault = Vault::open(&path).unwrap();
+            let mut session = vault.unlock(b"pw").unwrap();
+            session
+                .destroy_key(&id, DestructionConfirmation::Explicit)
+                .unwrap();
+            assert!(session.find_key(&id).unwrap().material.is_empty());
+            drop(session);
+        }
+        {
+            let vault = Vault::open(&path).unwrap();
+            let session = vault.unlock(b"pw").unwrap();
+            let record = session.find_key(&id).unwrap();
+            assert_eq!(record.status(), KeyStatus::Active);
+            assert!(!record.material.is_empty());
+        }
+
+        // Destroy and lock: destruction is now durable.
+        {
+            let vault = Vault::open(&path).unwrap();
+            let mut session = vault.unlock(b"pw").unwrap();
+            session
+                .destroy_key(&id, DestructionConfirmation::Explicit)
+                .unwrap();
+            session.lock().unwrap();
+        }
+        let vault = Vault::open(&path).unwrap();
+        let session = vault.unlock(b"pw").unwrap();
+        let record = session.find_key(&id).unwrap();
+        assert_eq!(record.status(), KeyStatus::Destroyed);
+        assert!(record.material.is_empty());
+    }
+
+    #[test]
+    fn session_and_lock_error_debug_redact_wrapped_material() {
+        // Canary wrapped byte 0xA5 (165); a derived Debug chain would
+        // print it. Sequence check avoids false positives from the
+        // random header salt/verifier numbers in the vault debug.
+        let dir = TempDir::new().unwrap();
+        let path = temp_path(&dir, "test.nqv");
+        Vault::create(&path, b"pw", None).unwrap();
+        let vault = Vault::open(&path).unwrap();
+        let mut session = vault.unlock(b"pw").unwrap();
+        let id = make_active(&mut session);
+        session.body.find_key_mut(&id).unwrap().material =
+            WrappedKeyMaterial::Asymmetric(vec![0xA5; 64]);
+
+        for rendered in [format!("{session:?}"), format!("{session:#?}")] {
+            assert!(
+                !rendered.contains("165, 165, 165"),
+                "canary leaked: {rendered}"
+            );
+            assert!(rendered.contains("[REDACTED]"), "{rendered}");
+        }
+
+        let err = SessionLockError {
+            session: Box::new(session),
+            source: VaultError::AuditWriteFailed,
+        };
+        for rendered in [format!("{err:?}"), format!("{err:#?}"), format!("{err}")] {
+            assert!(
+                !rendered.contains("165, 165, 165"),
+                "canary leaked: {rendered}"
+            );
+        }
+        assert!(format!("{err:?}").contains("[REDACTED]"));
     }
 
     #[test]
