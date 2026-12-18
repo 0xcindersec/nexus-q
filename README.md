@@ -166,6 +166,12 @@ NEXUS-Q also powers independent desktop applications that bring its cryptographi
 <p><a href="https://github.com/lecodev-26/nexus-q-password">Explore the repository</a></p>
 </td>
 <td align="center" valign="top" width="50%">
+<a href="https://github.com/lecodev-26/nexus-q-share">
+<img src="assets/apps/nexus-q-share-logo.png" alt="NEXUS-Q Share logo" width="180">
+</a>
+<h3><a href="https://github.com/lecodev-26/nexus-q-share">NEXUS-Q Share</a></h3>
+<p>A local-first desktop application for encrypting files into <code>.nqshare</code> containers with Argon2id and XChaCha20-Poly1305, and sending them directly over a trusted local network. No server stores your content in the clear.</p>
+<p><a href="https://github.com/lecodev-26/nexus-q-share">Explore the repository</a></p>
 </td>
 </tr>
 </table>
