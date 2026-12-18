@@ -8,6 +8,7 @@ use array::{
     Array, ArraySize,
     sizes::{U32, U64},
 };
+use core::fmt;
 use kem::{
     Ciphertext, Decapsulate, Decapsulator, Generate, InvalidKey, Kem, KeyExport, KeyInit,
     KeySizeUser,
@@ -16,7 +17,6 @@ use module_lattice::{
     MaybeBox,
     ctutils::{CtEq, CtSelect},
 };
-use core::fmt;
 use rand_core::{TryCryptoRng, TryRng};
 
 #[cfg(feature = "zeroize")]
@@ -380,12 +380,18 @@ mod debug_redaction_test {
         // log line or error type would take).
         #[derive(Debug)]
         struct Wrapper<P: KemParams>(DecapsulationKey<P>);
-        let nested = format!("{:?}", (Wrapper(dk.clone()),));
+        let wrapper = Wrapper(dk.clone());
+        let nested = format!("{:?}", (&wrapper,));
         assert_eq!(nested, "(Wrapper(DecapsulationKey { .. }),)");
+        // Read the field directly as well: the nested value itself stays redacted.
+        assert_eq!(format!("{:?}", wrapper.0), "DecapsulationKey { .. }");
 
         // Log/error-style message embedding the key.
         let message = format!("decapsulation failed for key {dk:?}");
-        assert_eq!(message, "decapsulation failed for key DecapsulationKey { .. }");
+        assert_eq!(
+            message,
+            "decapsulation failed for key DecapsulationKey { .. }"
+        );
 
         // Belt and braces: no canary bytes or internal field names anywhere.
         for output in [&nested, &message] {
