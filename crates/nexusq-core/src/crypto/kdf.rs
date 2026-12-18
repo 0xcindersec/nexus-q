@@ -11,7 +11,7 @@
 //! `info` (HKDF) or use a distinct salt (Argon2id).
 
 use argon2::{Algorithm, Argon2, Params, Version};
-use hkdf::Hkdf;
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
@@ -81,10 +81,29 @@ pub fn hkdf_sha256(
     salt: Option<&[u8]>,
     info: &[u8],
 ) -> Result<Zeroizing<[u8; DERIVED_KEY_LEN]>, KdfError> {
-    let hk = Hkdf::<Sha256>::new(salt, ikm);
-    let mut okm = Zeroizing::new([0u8; DERIVED_KEY_LEN]);
-    hk.expand(info, okm.as_mut())
+    // HKDF-SHA256 (RFC 5869) implemented directly over HMAC so every
+    // secret intermediate lives in `Zeroizing` storage (issue #83,
+    // finding M6): the `hkdf` crate offers no zeroize feature and its
+    // PRK would be dropped unwiped. `hmac` is built with its `zeroize`
+    // feature, so the MAC state wipes on drop. This is best-effort
+    // wiping of the buffers under our control, not a guarantee of
+    // physical memory erasure or of copies inside dependencies.
+    //
+    // Extract: PRK = HMAC-SHA256(salt, IKM), with an all-zero salt of
+    // HashLen bytes when no salt is given (RFC 5869 §2.2).
+    let zero_salt = [0u8; DERIVED_KEY_LEN];
+    let mut extract = Hmac::<Sha256>::new_from_slice(salt.unwrap_or(&zero_salt))
         .map_err(|_| KdfError::HkdfExpand)?;
+    extract.update(ikm);
+    let prk = Zeroizing::new(extract.finalize().into_bytes());
+    // Expand: the output is exactly one HashLen block,
+    // T(1) = HMAC-SHA256(PRK, info || 0x01) (RFC 5869 §2.3).
+    let mut expand = Hmac::<Sha256>::new_from_slice(&prk).map_err(|_| KdfError::HkdfExpand)?;
+    expand.update(info);
+    expand.update(&[1u8]);
+    let t1 = Zeroizing::new(expand.finalize().into_bytes());
+    let mut okm = Zeroizing::new([0u8; DERIVED_KEY_LEN]);
+    okm.copy_from_slice(&t1);
     Ok(okm)
 }
 

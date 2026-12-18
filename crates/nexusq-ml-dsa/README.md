@@ -24,6 +24,7 @@ nexusq-ml-dsa = "4.2.0"
 
 | Feature | Effect |
 |---------|--------|
+| `zeroize` (default) | Signing keys and secret intermediates are wiped on drop (best-effort; not a guarantee of physical memory erasure or of copies inside dependencies). Disabling default features removes this protection. |
 | `nexusq-kernels` | Only adds the `nexusq-kernels` dependency (`dep:nexusq-kernels`). It does **not** change which arithmetic runs. |
 | `experimental-kernels` | Actually routes NTT / inverse NTT (`src/ntt.rs`) and sampling (`src/sampling.rs`) to the `nexusq-kernels` implementations. |
 
