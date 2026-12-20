@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>NEXUS-Q | Open-Source Rust Post-Quantum Cryptography Engine</title>
-<meta name="description" content="NEXUS-Q is an open-source Rust post-quantum cryptography engine. Rust is the active ecosystem for its core, libraries, CLI and server, with C ABI/C++ native interoperability.">
-<meta property="og:title" content="NEXUS-Q | Open-Source Rust Post-Quantum Cryptography Engine">
-<meta property="og:description" content="Open-source Rust post-quantum cryptography engine with ML-KEM, ML-DSA, CLI, server and C ABI/C++ native interoperability.">
+<title>NEXUS-Q | Self-Hosted Rust Toolkit for Post-Quantum Migration</title>
+<meta name="description" content="NEXUS-Q is a self-hosted Rust toolkit for post-quantum migration: cryptographic inventory, hybrid TLS 1.3, encrypted vault workflows, CLI/server, ML-KEM, ML-DSA and a browser playground.">
+<meta property="og:title" content="NEXUS-Q | Self-Hosted Rust Toolkit for Post-Quantum Migration">
+<meta property="og:description" content="Self-hosted Rust toolkit for post-quantum migration: inventory classical cryptography, run hybrid TLS, manage an encrypted vault and try ML-KEM/ML-DSA in your browser.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NEXUS-Q">
 <meta property="og:url" content="https://nexus-q.link/">
@@ -15,8 +15,8 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="NEXUS-Q: post-quantum cryptographic security engine">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="NEXUS-Q | Open-Source Rust Post-Quantum Cryptography Engine">
-<meta name="twitter:description" content="Open-source Rust PQC engine with ML-KEM, ML-DSA, CLI, server and C ABI/C++ native interoperability.">
+<meta name="twitter:title" content="NEXUS-Q | Self-Hosted Rust Toolkit for Post-Quantum Migration">
+<meta name="twitter:description" content="Self-hosted Rust toolkit for post-quantum migration, hybrid TLS, cryptographic inventory, ML-KEM and ML-DSA.">
 <meta name="twitter:image" content="https://nexus-q.link/og.jpg">
 <link rel="canonical" href="https://nexus-q.link/"><link rel="alternate" hreflang="en" href="https://nexus-q.link/">
 <meta name="google-site-verification" content="uxWm8El2GOsP6QysZ7LhFuo-IBxQUeFpS2Lgpgq3T5I" />
@@ -324,8 +324,8 @@ h1 em,h2 em{color:var(--acc)}
 <img class="brand-banner" src="/assets/brand/nexus-q-banner-animado.svg" alt="NEXUS-Q — post-quantum cryptographic security engine" width="1200" height="630" fetchpriority="high" decoding="async">
 <span class="chip"><b></b>v4.2.0 release · Dec 11, 2026 · independent audit not claimed</span>
 <h1 class="d">Post-quantum security, <em>built in the open.</em></h1>
-<p class="lead">NEXUS-Q is a Rust cryptographic engine for protecting <strong>data, keys and identities</strong> with ML-KEM, ML-DSA, a tamper-evident audit log and a growing PKI/SDK ecosystem. Version 4.2.0 adds native hybrid TLS 1.3 and classical-cryptography inventory for migration planning—with security limitations stated explicitly.</p>
-<p class="aud"><strong>Built for</strong> developers and teams who embed cryptography in applications and servers that must protect secrets for the long term.</p>
+<p class="lead">NEXUS-Q is a <strong>self-hosted Rust toolkit for post-quantum migration</strong>: inventory classical cryptography, run hybrid TLS 1.3 (X25519MLKEM768), manage an encrypted vault and key lifecycle, and try ML-KEM/ML-DSA in your browser—without assembling five separate libraries.</p>
+<p class="aud"><strong>Built for</strong> developers and teams evaluating or piloting post-quantum migration on infrastructure they control. <strong>Your server. Your keys. Your data.</strong></p>
 <p class="by">Maintained by <a class="lk" href="https://github.com/lecodev-26" target="_blank" rel="noopener">lecodev-26</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/graphs/contributors" target="_blank" rel="noopener">contributors</a></p>
 <div class="cta"><a class="btn p" href="#quickstart">Quick start</a><a class="btn" href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">View repository</a><a class="btn" href="https://github.com/lecodev-26/nexus-q/releases/latest" target="_blank" rel="noopener">Latest release</a><a class="btn" href="/community">Community</a><a class="btn" href="https://ko-fi.com/nexusq" target="_blank" rel="noopener">Support</a></div>
 <div class="community" aria-label="Join the NEXUS-Q community">
@@ -344,6 +344,28 @@ h1 em,h2 em{color:var(--acc)}
 <main id="main">
 
 
+
+<section id="when-to-use"><div class="wrap">
+<div class="eyebrow rv">/ fit / honest limits</div>
+<h2 class="d rv">When to use NEXUS-Q — <em>and when not to yet.</em></h2>
+<p class="sec-lead rv">NEXUS-Q is a practical, open-source option to evaluate and pilot for post-quantum migration. It is not a FIPS-validated module, an independently audited product or a formally verified primitive, and it does not make a blanket production-readiness claim.</p>
+<div class="yn">
+<div class="card y rv"><h3>Use NEXUS-Q when you want to…</h3><ul>
+<li>Find classical cryptography that needs migrating with <code>nexusq inventory</code>, without copying private-key material.</li>
+<li>Run and verify hybrid TLS 1.3 key establishment with X25519MLKEM768 on your own server.</li>
+<li>Use one Rust toolkit for vault, keys, CLI, server, ML-KEM and ML-DSA workflows.</li>
+<li>Try Sealed encryption and ML-DSA-65 signing in the <a class="lk" href="/playground">browser Playground</a> before integrating anything.</li>
+<li>Keep deployment self-hosted and perform your own security review against the documented threat model.</li>
+</ul></div>
+<div class="card n rv"><h3>Do not choose it yet if you require…</h3><ul>
+<li>FIPS 140-3 validation or another certified cryptographic module — evaluate AWS-LC / aws-lc-rs for that requirement.</li>
+<li>An independent external audit or formal verification — evaluate a formally verified primitive such as libcrux where that is the deciding factor.</li>
+<li>Complete post-quantum certificate authentication by default: hybrid TLS key establishment does not by itself make classical certificate authentication post-quantum.</li>
+<li>A turnkey regulated-production product without your own security, deployment and compliance review.</li>
+</ul></div>
+</div>
+<p class="sec-lead rv" style="margin-top:24px">Start with the <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/user/MIGRATION.md" target="_blank" rel="noopener">migration guide</a>, <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/INVENTORY.md" target="_blank" rel="noopener">inventory documentation</a>, <a class="lk" href="/benchmarks">benchmark evidence</a> and <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/THREAT_MODEL.md" target="_blank" rel="noopener">threat model</a>.</p>
+</div></section>
 
 <section class="section" id="github-activity"><div class="wrap"><div class="eyebrow">/ open source / live repository</div><h2>Project activity, <em>from GitHub.</em></h2><p>Live public repository metadata. Counts are supplied by GitHub and may be temporarily unavailable due to API limits.</p><div class="metrics"><div class="metric"><strong data-repo="stars">—</strong><span>Stars</span></div><div class="metric"><strong data-repo="forks">—</strong><span>Forks</span></div><div class="metric"><strong data-repo="issues">—</strong><span>Open issues &amp; PRs</span></div><div class="metric"><strong data-repo="updated">—</strong><span>Last push</span></div><div class="metric"><strong data-repo="release">—</strong><span>Latest release</span></div><div class="metric"><strong data-repo="contributors">—</strong><span>Contributors</span></div></div><p class="status" data-repo-status aria-live="polite">Loading public GitHub data…</p><div class="actions"><a class="btn primary" href="/architecture">Explore architecture</a><a class="btn" href="/benchmarks">Benchmark evidence</a><a class="btn" href="/contributors">Meet contributors</a></div></div></section>
 <script>

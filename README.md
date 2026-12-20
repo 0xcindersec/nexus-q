@@ -23,6 +23,14 @@
 
 > **v4.2.0 release status (2026-12-11):** **Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending.** The release evidence and limitations are documented in `docs/V4_RELEASE.md`; registry availability is not proof of build provenance for every ecosystem package.
 
+## When to use NEXUS-Q — and when not to yet
+
+**Use NEXUS-Q when you want a self-hosted Rust toolkit to start a post-quantum migration without assembling five separate libraries:** inventory classical cryptography with [`nexusq inventory`](docs/INVENTORY.md), run hybrid TLS 1.3 (X25519MLKEM768) through the server/proxy paths, manage an encrypted vault and key lifecycle from the CLI or library, and try ML-KEM/ML-DSA in the [browser Playground](https://nexus-q.link/playground). It is a practical option to evaluate and pilot when you can perform your own security review and want your server, keys and data under your control.
+
+**Do not choose it yet if you require a FIPS-validated cryptographic module, an independently audited product, or a formally verified primitive.** NEXUS-Q does not claim any of those today, and regulated production use requires your own review. For a validated module, evaluate AWS-LC / aws-lc-rs; for a formally verified primitive, evaluate libcrux. Hybrid TLS also needs precise wording: X25519MLKEM768 provides hybrid key establishment, while certificate authentication remains classical unless a documented dual-certificate mode is used and verified by the relying party.
+
+Start with the [migration guide](docs/user/MIGRATION.md), [inventory documentation](docs/INVENTORY.md), [threat model](docs/THREAT_MODEL.md) and [security policy](SECURITY.md), then check the capability and maturity matrix below before integrating it.
+
 ## Quick navigation
 
 | Start here | Explore deeper |
