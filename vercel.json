@@ -28,6 +28,11 @@
       ],
       "destination": "https://nexus-q.link/$1",
       "permanent": true
+    },
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
+      "permanent": true
     }
   ],
   "headers": [
@@ -60,5 +65,6 @@
         }
       ]
     }
-  ]
+  ],
+  "trailingSlash": false
 }

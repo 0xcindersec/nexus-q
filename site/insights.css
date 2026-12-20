@@ -48,3 +48,5 @@
 .insight-page .btn.primary{background:linear-gradient(135deg,#f0d99a,#c9a84c);color:#17130a;border-color:#c9a84c;box-shadow:0 3px 14px #c9a84c26}
 .insight-page .btn.primary:hover{background:linear-gradient(135deg,#f7e8bd,#d9b96a);color:#17130a}
 .insight-page .card:hover,.insight-page .layer:hover,.insight-page .metric:hover{border-color:color-mix(in srgb,var(--ins-accent) 65%,var(--ins-line))}
+
+.insight-page .foot .wrap>span:last-child{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:flex-end}
