@@ -3,15 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>NEXUS-Q Playground — Post-quantum cryptography lab</title>
+  <title>Try ML-KEM-768 &amp; ML-DSA-65 in Your Browser | NEXUS-Q Playground</title>
   <meta name="description" content="Experiment with post-quantum cryptography in your browser. Seal messages with Sealed v1 hybrid encryption, generate ML-DSA-65 signatures, learn PQC and create strong random passwords.">
   <meta name="robots" content="index,follow,max-image-preview:large">
-  <link rel="canonical" href="https://nexus-q.link/playground/">
+  <link rel="canonical" href="https://nexus-q.link/playground">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NEXUS-Q">
-  <meta property="og:title" content="NEXUS-Q Playground — Post-quantum cryptography lab">
+  <meta property="og:title" content="Try ML-KEM-768 &amp; ML-DSA-65 in Your Browser | NEXUS-Q Playground">
   <meta property="og:description" content="A hands-on browser laboratory for Sealed v1 hybrid encryption, ML-DSA-65 signatures and post-quantum cryptography education.">
-  <meta property="og:url" content="https://nexus-q.link/playground/">
+  <meta property="og:url" content="https://nexus-q.link/playground">
+  <meta property="og:image" content="https://nexus-q.link/og.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="NEXUS-Q Playground: post-quantum cryptography in your browser">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Try ML-KEM-768 &amp; ML-DSA-65 in Your Browser | NEXUS-Q Playground">
+  <meta name="twitter:description" content="Seal messages with Sealed v1 hybrid encryption and sign with ML-DSA-65, locally in your browser with WebAssembly.">
+  <meta name="twitter:image" content="https://nexus-q.link/og.jpg">
   <meta name="theme-color" content="#090a0c">
   <link rel="icon" href="/favicon.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,9 +27,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/playground/playground.css">
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"NEXUS-Q Playground","applicationCategory":"DeveloperApplication","operatingSystem":"Any modern browser with WebAssembly and Web Crypto support","url":"https://nexus-q.link/playground/","description":"An educational browser laboratory for post-quantum cryptography, including Sealed v1 hybrid encryption (X-Wing ML-KEM-768 + X25519) and ML-DSA-65 signatures.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"NEXUS-Q","url":"https://nexus-q.link/"}}
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"NEXUS-Q Playground","applicationCategory":"DeveloperApplication","operatingSystem":"Any modern browser with WebAssembly and Web Crypto support","url":"https://nexus-q.link/playground","description":"An educational browser laboratory for post-quantum cryptography, including Sealed v1 hybrid encryption (X-Wing ML-KEM-768 + X25519) and ML-DSA-65 signatures.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"NEXUS-Q","url":"https://nexus-q.link/"}}
   </script>
-</head>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://nexus-q.link/"},{"@type":"ListItem","position":2,"name":"Playground","item":"https://nexus-q.link/playground"}]}</script></head>
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="NEXUS-Q home"><img src="/nexus-q-logo-64.webp" alt="" width="34" height="34"><span>NEXUS-Q</span><i>PLAYGROUND</i></a>
@@ -94,7 +102,7 @@
 
     <section class="disclaimer wrap"><strong>Security and scope notice</strong><p>This Playground is an educational proof of concept, not an independently audited product or a production key-management service. Cryptographic code runs locally in the browser when the WASM module is available. Do not enter real secrets, production keys or sensitive messages. NEXUS-Q does not claim certification or independent security audit from this demonstration. The lab runs the provenance-verified WebAssembly package committed in this repository (<code>site/playground/pkg/</code>), which exposes the same API as the published <code>@nexusq/wasm@0.1.0</code> npm package; no CDN is used and no message, key or cryptographic content is sent to analytics.</p></section>
   </main>
-  <footer class="wrap"><a class="brand" href="/"><img src="/nexus-q-logo-64.webp" alt="" width="28" height="28"><span>NEXUS-Q</span></a><span>Open source · MIT OR Apache-2.0</span><div><a href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">GitHub</a><a href="/legal">Legal</a><a href="/privacy">Privacy</a><a href="/">Main site</a></div></footer>
+  <footer class="wrap"><a class="brand" href="/"><img src="/nexus-q-logo-64.webp" alt="" width="28" height="28"><span>NEXUS-Q</span></a><span>Open source · MIT OR Apache-2.0</span><div><a href="/rust-post-quantum-cryptography">Rust PQC engine</a><a href="/benchmarks">Benchmarks</a><a href="/apps/sign">Sign documents locally</a><a href="/apps/password">Local-first Password</a><a href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">GitHub</a><a href="/legal">Legal</a><a href="/privacy">Privacy</a><a href="/">Main site</a></div></footer>
   <script type="module" src="/playground/playground.js"></script>
 </body>
 </html>
