@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Generate and verify NEXUS-Q release provenance, manifest and SHA256SUMS.
 
-The release directory must already contain every payload, including native
-runtime assets and SBOM. This script does not publish, attest, or create tags.
+The release directory must already contain every payload to be distributed
+(for v4.2.0: the Linux tarball and SBOM; no SDK runtimes are distributed).
+This script does not publish, attest, or create tags.
 """
 from __future__ import annotations
 
@@ -18,6 +19,8 @@ REF = os.environ.get("RELEASE_REF") or os.environ.get("GITHUB_REF", "")
 REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "")
 WORKFLOW = os.environ.get("GITHUB_WORKFLOW", "")
 STATUS = "Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending."
+BUILDER_INFO = os.environ.get("RELEASE_BUILDER_INFO", "")
+EXPECTED = [x for x in os.environ.get("RELEASE_EXPECTED_PAYLOAD", "").split(",") if x]
 PROVENANCE_NAME = f"nexusq-v{VERSION}-provenance.json"
 MANIFEST_NAME = "release-manifest.json"
 SUMS_NAME = "SHA256SUMS"
@@ -46,17 +49,36 @@ def main() -> None:
 
     excluded = {PROVENANCE_NAME, MANIFEST_NAME, SUMS_NAME}
     payload = [path for path in files if path.name not in excluded]
+    if EXPECTED and sorted(path.name for path in payload) != sorted(EXPECTED):
+        raise SystemExit(f"payload asset set mismatch: expected={sorted(EXPECTED)}, actual={sorted(path.name for path in payload)}")
     if not payload:
         raise SystemExit("release directory has no payload after excluding generated evidence")
 
+    builder = {}
+    if BUILDER_INFO:
+        builder = json.loads(Path(BUILDER_INFO).read_text(encoding="utf-8"))
     provenance = {
-        "schema": "nexusq-release-provenance-v1",
+        "schema": "nexusq-release-provenance-v2",
         "release": VERSION,
         "commit": COMMIT,
         "repository": REPOSITORY,
         "ref": REF,
         "workflow": WORKFLOW,
+        "workflow_path": os.environ.get("RELEASE_WORKFLOW_PATH", ""),
+        "workflow_run_id": os.environ.get("GITHUB_RUN_ID", ""),
+        "workflow_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
+        "mode": os.environ.get("RELEASE_MODE", ""),
+        "tag": os.environ.get("RELEASE_TAG", ""),
+        "tag_object_sha": os.environ.get("RELEASE_TAG_OBJECT_SHA", ""),
+        "source_date_epoch": int(os.environ.get("SOURCE_DATE_EPOCH", "0") or 0),
+        "cargo_lock_sha256": os.environ.get("RELEASE_CARGO_LOCK_SHA256", ""),
+        "builder": builder,
+        "target": os.environ.get("RELEASE_TARGET", ""),
         "runner": os.environ.get("RUNNER_OS", "local-or-unspecified"),
+        "reproducibility": {
+            "independent_builds_compared": int(os.environ.get("RELEASE_INDEPENDENT_BUILDS", "0") or 0),
+            "byte_identical": os.environ.get("RELEASE_BYTE_IDENTICAL", "") == "true",
+        },
         "artifact_checksums": [
             {"name": path.name, "sha256": digest(path), "size_bytes": path.stat().st_size}
             for path in payload
@@ -70,11 +92,18 @@ def main() -> None:
 
     manifest_payload = [path for path in regular_files() if path.name not in {MANIFEST_NAME, SUMS_NAME}]
     manifest = {
-        "schema": "nexusq-release-manifest-v1",
+        "schema": "nexusq-release-manifest-v2",
         "version": VERSION,
         "repository": REPOSITORY,
         "commit": COMMIT,
         "ref": REF,
+        "tag": os.environ.get("RELEASE_TAG", ""),
+        "tag_object_sha": os.environ.get("RELEASE_TAG_OBJECT_SHA", ""),
+        "builder_rust": builder.get("rust_version", ""),
+        "builder_image_digest": builder.get("docker_image_digest", ""),
+        "cargo_lock_sha256": os.environ.get("RELEASE_CARGO_LOCK_SHA256", ""),
+        "target": os.environ.get("RELEASE_TARGET", ""),
+        "provenance_schema": "nexusq-release-provenance-v2",
         "status": STATUS,
         "assets": [
             {"name": path.name, "size_bytes": path.stat().st_size, "sha256": digest(path)}

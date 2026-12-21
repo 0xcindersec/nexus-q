@@ -1,7 +1,6 @@
 name: SDK CI
 
 on:
-  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +10,7 @@ jobs:
     name: Build C SDK prerequisite
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build C SDK
         run: cargo build -p nexusq-c --locked --release
@@ -27,7 +26,7 @@ jobs:
     name: TypeScript / Node.js bindings
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:
@@ -50,7 +49,7 @@ jobs:
     name: Java JNA bindings
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-java@v4
         with:
@@ -75,7 +74,7 @@ jobs:
     name: Kotlin JNA bindings
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-java@v4
         with:
@@ -101,7 +100,7 @@ jobs:
     name: C# / .NET P/Invoke bindings
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-dotnet@v4
         with:
@@ -127,14 +126,14 @@ jobs:
           printf 'Console.WriteLine(Nexusq.Version());\n' > /tmp/nexusq-clean-consumer/Program.cs
           dotnet add /tmp/nexusq-clean-consumer/nexusq-clean-consumer.csproj package Nexusq --version 4.1.2 --source "$package_dir"
           actual=$(dotnet run --project /tmp/nexusq-clean-consumer/nexusq-clean-consumer.csproj)
-          test "$actual" = "4.1.2"
+          test "$actual" = "4.2.0"
 
   swift:
     name: Swift Package bindings (macOS ARM64)
     # macOS 14 runners were retired by GitHub on 2026-11-02.
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build C SDK runtime (retry transient registry failures)
         run: |
@@ -196,7 +195,7 @@ jobs:
     name: Dart FFI bindings
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: dart-lang/setup-dart@v1
         with:
@@ -227,7 +226,7 @@ jobs:
     name: Backend feature propagation and capability contract
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -236,7 +235,13 @@ jobs:
           cargo test -p nexusq-core --locked backend_info_tests
           cargo test -p nexusq-c --locked backend_metadata_tests
           cargo test -p nexusq-cli --locked --test cli_e2e backend_command_reports_build_time_provider_as_json
-          test "$(cargo run -q -p nexusq-cli --locked -- backend --output json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')" = rustcrypto
+          test "$(cargo run -q -p nexusq-cli --locked -- backend --output json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')" = native
+      - name: Verify RustCrypto fallback with default features off
+        run: |
+          cargo test -p nexusq-core --no-default-features --locked backend_info_tests
+          cargo test -p nexusq-c --no-default-features --locked backend_metadata_tests
+          cargo test -p nexusq-cli --no-default-features --locked --test cli_e2e backend_command_reports_build_time_provider_as_json
+          test "$(cargo run -q -p nexusq-cli --no-default-features --locked -- backend --output json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')" = rustcrypto
       - name: Check native feature is forwarded by all entry points
         run: |
           cargo check -p nexusq-core -p nexusq-cli -p nexusq-server -p nexusq-c -p nexusq-py --locked --features native-backend
@@ -246,7 +251,7 @@ jobs:
       - name: Check portable native feature propagation
         run: |
           cargo check -p nexusq-core -p nexusq-cli -p nexusq-server -p nexusq-c -p nexusq-py --locked --features native-backend-portable
-      - name: Verify RustCrypto remains default and API docs build
+      - name: Verify API docs build
         run: |
           cargo doc -p nexusq-core -p nexusq-cli -p nexusq-server -p nexusq-c -p nexusq-py --locked --no-deps
 
@@ -254,7 +259,7 @@ jobs:
     name: Python PyO3 SDK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
@@ -284,7 +289,7 @@ jobs:
     name: Go cgo SDK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-go@v5
         with:
@@ -306,7 +311,7 @@ jobs:
     name: Ruby FFI SDK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: ruby/setup-ruby@v1
         with:
@@ -337,7 +342,7 @@ jobs:
     name: PHP FFI SDK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: shivammathur/setup-php@v2
         with:
@@ -355,7 +360,7 @@ jobs:
     name: Clean first-use native runtime downloads (Go, Dart, TypeScript)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:

@@ -1,21 +1,21 @@
 ML-DSA Test Vectors
 ===================
 
-The tests in this directory validate that our ML-RSA implementation successfully
-validates the NIST test vectors.  The JSON test vector files are taken from the
-[NIST ACVP repository].  Specifically, `key-gen.json`, `sig-gen.json` and
-`sig-ver.json` are the "internal projection" files from the [ML-KEM key
-generation test directory][keyGen], [signature generation test
-directory][sigGen], and [signature verification test directory][sigVer],
-respectively.
+The tests in this directory validate that our ML-DSA implementation
+successfully validates the NIST ACVP test vectors:
 
-The current copies of these files were taken from commit [65370b8] of that repo.
+- `acvp_key_gen.rs`, `acvp_sig_gen.rs` and `acvp_sig_ver.rs` run the NIST ACVP
+  known-answer tests for ML-DSA key generation, signature generation
+  (deterministic and hedged) and signature verification (including the
+  negative cases). The vectors and their provenance live in `acvp/`; see
+  `acvp/README.md` for the pinned ACVP-Server commit, checksums, subset
+  generation, and scope notes (SHAKE-256-only preHash, skipped sigGen
+  externalMu groups). By default the committed subset in `acvp/` is used; set
+  `NEXUSQ_ACVP_DIR` to run against the full projections.
+- `wycheproof.rs` runs the Project Wycheproof ML-DSA vectors.
+- `pkcs8.rs` covers PKCS#8 key encoding round trips.
+- `proptests.rs` runs property-based round-trip tests.
 
-The actual tests to be performed are described in the [ACVP documentation].
+The ACVP test logic is described in the [ACVP documentation].
 
-[NIST ACVP repository]: https://github.com/usnistgov/ACVP-Server/
-[keyGen]: https://github.com/usnistgov/ACVP-Server/blob/65370b8/gen-val/json-files/ML-DSA-keyGen-FIPS204
-[sigGen]: https://github.com/usnistgov/ACVP-Server/blob/65370b8/gen-val/json-files/ML-DSA-sigGen-FIPS204
-[sigVer]: https://github.com/usnistgov/ACVP-Server/blob/65370b8/gen-val/json-files/ML-DSA-sigVer-FIPS204
-[65370b8]: https://github.com/usnistgov/ACVP-Server/commit/65370b8
 [ACVP documentation]: https://github.com/usnistgov/ACVP/tree/master/src/ml-dsa/sections

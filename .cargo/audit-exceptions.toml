@@ -1,0 +1,4 @@
+# No active cargo-audit exceptions. Any future exception must be added here
+# with owner, rationale and expiry, and mirrored in audit.toml (see
+# docs/security/CARGO_AUDIT.md). RUSTSEC-2023-0071 was removed on 2026-12-16
+# after cms 0.3.0-rc.2 moved the graph to patched rsa 0.10.0; see ADR 0005.

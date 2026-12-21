@@ -1,3 +1,5 @@
+> **Current project scope:** Rust is the sole actively maintained API and release ecosystem. C ABI is retained for native interoperability. Python and other language SDKs are historical maintenance-mode bindings and are not supported primary interfaces.
+
 # NEXUS-Q — Public API
 
 > **Status:** Living reference document
@@ -280,9 +282,21 @@ nexusq audit show <audit-dir> [--last <n>]
 
 nexusq health
 nexusq diagnostics
-nexusq version
+nexusq --version
 
 ```
+
+**Inventory:**
+```
+nexusq inventory [path...] [--tls <host[:port]>]... [--timeout-secs <n>] [--no-keys] [--redact]
+```
+
+Classical-cryptography inventory for migration planning: certificates
+and keys under the supplied paths, plus observational probing of the
+supplied TLS endpoints. Paths and endpoints are always explicit.
+Private keys are classified by outer-structure metadata only; private
+material is never accessed. Exit code is 0 when the inventory
+completed — findings are data, not failure. See `docs/INVENTORY.md`.
 
 ### 6.3 Exit codes
 
@@ -378,7 +392,7 @@ Protected HTTP requests pass the current server authentication boundary. The cor
 
 ### 7.4 Transport
 
-The current server speaks HTTP and does not terminate TLS itself. The safe default is loopback (`127.0.0.1`). Remote exposure requires a trusted TLS termination boundary and `NEXUSQ_TRUSTED_TLS_TERMINATION=1`.
+The server speaks HTTP on loopback by default and terminates hybrid TLS 1.3 natively when `NEXUSQ_TLS_CERT_FILE` and `NEXUSQ_TLS_KEY_FILE` are set (TLS 1.3 only, `X25519MLKEM768` first). Remote exposure requires either native TLS or a trusted TLS termination boundary with `NEXUSQ_TRUSTED_TLS_TERMINATION=1`.
 
 Unix-socket transport is not part of the current server implementation.
 
@@ -517,3 +531,18 @@ Resolved in Fase 12 (CLI), Fase 13 (SDK), Fase 14 (Server).
 ### Trusted proxy configuration
 
 When remote trusted TLS termination is enabled, also set `NEXUSQ_TRUSTED_PROXY_IPS` to the comma-separated IP addresses of the reverse proxies that may connect directly to NEXUS-Q. X-Forwarded-For is ignored for security decisions unless the peer socket is loopback or matches this allowlist; the address is selected by walking the chain from the right and skipping trusted proxy hops. This prevents direct clients from spoofing X-Forwarded-For to evade the rate limiter.
+
+
+## Vault algorithms and cipher migration
+
+HTTP key creation accepts every core vault algorithm identifier:
+`ed25519`, `mlkem512`, `mlkem768`, `mlkem1024`, `mldsa44`, `mldsa65`,
+`mldsa87`, `slhdsa-shake128f`, `aes256gcm`, and `chacha20poly1305`, subject
+to purpose validation. Vault `mlkem512` is plain ML-KEM-512; `mlkem768` and
+`mlkem1024` are ML-KEM + X25519 hybrids.
+
+In Rust, `Session::cipher()` reports the effective `VaultCipher`, and
+`Session::migrate_cipher(VaultCipher::ChaCha20Poly1305)` (or
+`VaultCipher::Aes256Gcm`) migrates vault storage encryption in either
+direction and returns a `MigrationReport`. This does not regenerate keys or
+change their algorithms.

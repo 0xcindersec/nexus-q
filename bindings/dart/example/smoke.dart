@@ -24,8 +24,8 @@ void main() {
     stderr.writeln('vault.path does not match input');
     exit(1);
   }
-  if (vault.formatVersion != 1) {
-    stderr.writeln('format_version must be 1, got ${vault.formatVersion}');
+  if (vault.formatVersion != 2) {
+    stderr.writeln('format_version must be 2, got ${vault.formatVersion}');
     exit(1);
   }
   print('vault created at ${vault.path}');

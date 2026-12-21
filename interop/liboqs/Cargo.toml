@@ -1,0 +1,22 @@
+[package]
+name = "nexusq-liboqs-interop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "File-exchange interoperability harness against liboqs (not published)"
+
+# Standalone harness: excluded from the root workspace so no published crate
+# gains a dependency. It only uses the public APIs of the ML-KEM / ML-DSA
+# crates and exchanges serialized bytes through files; liboqs is never
+# linked into NEXUS-Q (no FFI).
+
+[dependencies]
+nexusq-ml-kem = { path = "../../crates/nexusq-ml-kem", features = ["getrandom", "zeroize"] }
+nexusq-ml-dsa = { path = "../../crates/nexusq-ml-dsa", features = ["zeroize"] }
+zeroize = "1"
+
+[profile.release]
+opt-level = 3
+
+[workspace]

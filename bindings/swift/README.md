@@ -1,5 +1,8 @@
 # NEXUS-Q Swift SDK
 
+
+> **Maintenance mode — historical binding.** This package is retained for reference and possible future redevelopment. It is not part of the actively maintained NEXUS-Q product surface, may expose only a limited subset of the Rust engine, and is not recommended for new production deployments. No routine feature work, compatibility guarantee or registry release is planned. Existing published packages remain available. The supported implementation is Rust; use the C ABI for native interoperability.
+
 Swift bindings for NEXUS-Q. A thin wrapper over the
 [C SDK](../../crates/nexusq-c) through a version-matched dynamic runtime.
 It does not reimplement anything: every call goes through `libnexusq`.
@@ -7,7 +10,7 @@ It does not reimplement anything: every call goes through `libnexusq`.
 ## Requirements
 
 - Swift 5.9 or newer on macOS 12+.
-- Published releases automatically download the version-matched RustCrypto
+- Published releases automatically download the version-matched native (default provider)
   runtime and verify its SHA-256 checksum on macOS ARM64. The runtime is cached
   under `~/.cache/nexusq/<version>/<runtime-asset>`; Rust is not required.
 - macOS Intel and non-Apple targets are not currently supported by the prebuilt

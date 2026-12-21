@@ -6,15 +6,26 @@
 
 #[cfg(not(feature = "native-backend"))]
 use ml_dsa::MlDsa65;
-#[cfg(not(feature = "native-backend"))]
 use ml_dsa::{
-    KeyExport as _, KeyInit as _, Keypair as _, SignatureEncoding as _, Signer as _, Verifier as _,
+    KeyExport as _, KeyInit as _, Keypair as _, MlDsa44, MlDsa87, SignatureEncoding as _,
+    Signer as _, Verifier as _,
 };
 use slh_dsa::Shake128f;
-#[cfg(feature = "native-backend")]
-use slh_dsa::signature::{Keypair as _, Signer as _, Verifier as _};
 use slh_dsa::{SigningKey as SlhSigningKey, VerifyingKey as SlhVerifyingKey};
 use zeroize::Zeroizing;
+
+/// ML-DSA-44 public key length.
+pub const ML_DSA_44_PUBLIC_KEY_LEN: usize = 1312;
+/// ML-DSA-44 secret seed length.
+pub const ML_DSA_44_SECRET_KEY_LEN: usize = 32;
+/// ML-DSA-44 signature length.
+pub const ML_DSA_44_SIGNATURE_LEN: usize = 2420;
+/// ML-DSA-87 public key length.
+pub const ML_DSA_87_PUBLIC_KEY_LEN: usize = 2592;
+/// ML-DSA-87 secret seed length.
+pub const ML_DSA_87_SECRET_KEY_LEN: usize = 32;
+/// ML-DSA-87 signature length.
+pub const ML_DSA_87_SIGNATURE_LEN: usize = 4627;
 
 /// ML-DSA-65 public key length.
 pub const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
@@ -285,6 +296,66 @@ pub fn ml_dsa_65_verify(
     }
 }
 
+macro_rules! ml_dsa_key_pair {
+    ($name:ident, $params:ty, $verify_fn:ident, $label:literal) => {
+        #[doc = concat!($label, " key pair (RustCrypto implementation).")]
+        pub struct $name {
+            signing: ml_dsa::SigningKey<$params>,
+        }
+        impl $name {
+            /// Generate a new key pair from a fresh OS-random seed.
+            pub fn try_generate() -> Result<Self, PqSignError> {
+                let mut seed = Zeroizing::new([0u8; 32]);
+                getrandom::fill(seed.as_mut()).map_err(|_| PqSignError::Randomness)?;
+                Ok(Self {
+                    signing: ml_dsa::SigningKey::<$params>::new(&(*seed).into()),
+                })
+            }
+            /// Reconstruct from the 32-byte FIPS signing seed.
+            pub fn from_secret_key(bytes: &[u8]) -> Result<Self, PqSignError> {
+                let seed: Zeroizing<[u8; 32]> =
+                    Zeroizing::new(bytes.try_into().map_err(|_| PqSignError::InvalidKey)?);
+                Ok(Self {
+                    signing: ml_dsa::SigningKey::<$params>::new(&(*seed).into()),
+                })
+            }
+            /// Return the signing seed as zeroizing bytes.
+            #[must_use]
+            pub fn secret_key(&self) -> Zeroizing<Vec<u8>> {
+                Zeroizing::new(self.signing.to_bytes().as_slice().to_vec())
+            }
+            /// Return the encoded public key.
+            #[must_use]
+            pub fn public_key(&self) -> Vec<u8> {
+                self.signing.verifying_key().to_bytes().as_slice().to_vec()
+            }
+            /// Sign a message.
+            pub fn try_sign(&self, message: &[u8]) -> Result<Vec<u8>, PqSignError> {
+                self.signing
+                    .try_sign(message)
+                    .map(|signature| signature.to_bytes().as_slice().to_vec())
+                    .map_err(|_| PqSignError::SigningFailed)
+            }
+        }
+        #[doc = concat!("Verify an ", $label, " signature (RustCrypto implementation).")]
+        pub fn $verify_fn(
+            public_key: &[u8],
+            message: &[u8],
+            signature: &[u8],
+        ) -> Result<(), PqSignError> {
+            let enc = ml_dsa::EncodedVerifyingKey::<$params>::try_from(public_key)
+                .map_err(|_| PqSignError::InvalidKey)?;
+            let vk = ml_dsa::VerifyingKey::<$params>::decode(&enc);
+            let sig = ml_dsa::Signature::<$params>::try_from(signature)
+                .map_err(|_| PqSignError::InvalidSignature)?;
+            vk.verify(message, &sig)
+                .map_err(|_| PqSignError::VerificationFailed)
+        }
+    };
+}
+ml_dsa_key_pair!(MlDsa44KeyPair, MlDsa44, ml_dsa_44_verify, "ML-DSA-44");
+ml_dsa_key_pair!(MlDsa87KeyPair, MlDsa87, ml_dsa_87_verify, "ML-DSA-87");
+
 /// SLH-DSA-SHAKE-128f key pair.
 pub struct SlhDsaShake128fKeyPair {
     signing: SlhSigningKey<Shake128f>,
@@ -452,5 +523,25 @@ mod tests {
         let pair = SlhDsaShake128fKeyPair::generate();
         let restored = SlhDsaShake128fKeyPair::from_secret_key(&pair.secret_key()).unwrap();
         assert_eq!(pair.public_key(), restored.public_key());
+    }
+    #[test]
+    fn ml_dsa_44_and_87_roundtrip_lengths_and_reconstruction() {
+        let pair44 = MlDsa44KeyPair::try_generate().unwrap();
+        assert_eq!(pair44.public_key().len(), ML_DSA_44_PUBLIC_KEY_LEN);
+        assert_eq!(pair44.secret_key().len(), ML_DSA_44_SECRET_KEY_LEN);
+        let restored44 = MlDsa44KeyPair::from_secret_key(&pair44.secret_key()).unwrap();
+        assert_eq!(restored44.public_key(), pair44.public_key());
+        let sig44 = pair44.try_sign(b"message").unwrap();
+        assert_eq!(sig44.len(), ML_DSA_44_SIGNATURE_LEN);
+        ml_dsa_44_verify(&pair44.public_key(), b"message", &sig44).unwrap();
+
+        let pair87 = MlDsa87KeyPair::try_generate().unwrap();
+        assert_eq!(pair87.public_key().len(), ML_DSA_87_PUBLIC_KEY_LEN);
+        assert_eq!(pair87.secret_key().len(), ML_DSA_87_SECRET_KEY_LEN);
+        let restored87 = MlDsa87KeyPair::from_secret_key(&pair87.secret_key()).unwrap();
+        assert_eq!(restored87.public_key(), pair87.public_key());
+        let sig87 = pair87.try_sign(b"message").unwrap();
+        assert_eq!(sig87.len(), ML_DSA_87_SIGNATURE_LEN);
+        ml_dsa_87_verify(&pair87.public_key(), b"message", &sig87).unwrap();
     }
 }

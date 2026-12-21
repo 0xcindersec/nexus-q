@@ -1,1 +1,16 @@
 e175fba0300a422ee368c816b54fbfc40aaf44ea:arena/adapters/aws-lc/runner.c:generic-api-key:100
+
+# Triaged 2026-12-14: exact fingerprints only; no path, rule or pattern allowlists.
+# Inventory test: trivial PEM filler in mod tests, not a valid private key.
+f44b708cc1ca24cedebe201467d298ec4f57526d:crates/nexusq-inventory/src/disk.rs:private-key:781
+# TLS rejection fixtures generated solely for tests; they protect no service.
+3b99bffcaf2474107a86905e4f9e7c9ecb8f15c4:crates/nexusq-proxy/src/tls.rs:private-key:386
+b259dbdaa260b10d8d521daffe9b4b340dbad400:crates/nexusq-server/src/tls.rs:private-key:491
+# XKS proxy config-parsing test with synthetic sequential credential patterns.
+3fdc4d01cbf85266dd9ce0c8120499e54ad0c6c4:crates/nexusq-xks-proxy/src/main.rs:generic-api-key:150
+# Security-audit redaction tests with synthetic sequential token patterns,
+# including the two pre-squash historical commits.
+f9439dd8aa481243dce95497be97e3ce1cabbd46:security-audit/tests/test_coordinator.py:generic-api-key:50
+bf03e342c22934c0c20dad2e554095df6a7e5870:security-audit/tests/test_coordinator.py:generic-api-key:41
+3b25c637c4f714438ea9b8f93250e0c26f47e56c:security-audit/tests/test_coordinator.py:generic-api-key:50
+8b93a892e952528d3dfba4a3dd3c8526852a7cd0:security-audit/tests/test_coordinator.py:generic-api-key:41

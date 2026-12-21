@@ -3,6 +3,8 @@ resolver = "3"
 exclude = ["arena/runners/nexusq", "crates/nexusq-native-backend", "vendor/ml-dsa", "vendor/ml-kem", "vendor/module-lattice"]
 members = [
     "crates/nexusq-core",
+    "crates/nexusq-wasm",
+    "crates/nexusq-xks-proxy",
     "crates/nexusq-kernels",
     "crates/nexusq-cli",
     "crates/nexusq-server",
@@ -18,22 +20,26 @@ members = [
     "crates/nexusq-ha",
     "crates/nexusq-pki-cluster",
     "crates/nexusq-admin",
+    "crates/nexusq-inventory",
+    "crates/nexusq-proxy",
     "crates/nexusq",
 ]
 
 [workspace.package]
-version = "4.1.2"
+version = "4.2.0"
 edition = "2024"
 rust-version = "1.88"
 authors = ["lecodev-26 <325287752+lecodev-26@users.noreply.github.com>"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/lecodev-26/nexus-q"
+homepage = "https://nexus-q.link"
 
 [patch.crates-io]
 nexusq-kernels = { path = "crates/nexusq-kernels" }
 
 [workspace.dependencies]
-nexusq-core = { path = "crates/nexusq-core", version = "4.1.2" }
+nexusq-core = { path = "crates/nexusq-core", version = "4.2.0" }
+nexusq-inventory = { path = "crates/nexusq-inventory", version = "4.2.0" }
 
 thiserror = "2"
 
@@ -49,13 +55,12 @@ subtle = "2"
 sha2 = { version = "0.11.0-rc.5", features = ["zeroize"] }
 sha3 = { version = "0.11.0-rc.5", features = ["zeroize"] }
 argon2 = { version = "0.6.0-rc.1", features = ["zeroize"] }
-hkdf = "0.13.0-rc.5"
 hmac = { version = "0.13", features = ["zeroize"] }
 aes-gcm = { version = "0.11.0-rc.5", features = ["zeroize"] }
 chacha20poly1305 = { version = "0.11.0-rc.5", features = ["zeroize"] }
-nexusq-ml-kem = { path = "crates/nexusq-ml-kem", version = "4.1.2", features = ["getrandom", "zeroize", "nexusq-kernels"] }
+nexusq-ml-kem = { path = "crates/nexusq-ml-kem", version = "4.2.0", features = ["getrandom", "zeroize", "nexusq-kernels"] }
 module-lattice = "0.2.3"
-nexusq-ml-dsa = { path = "crates/nexusq-ml-dsa", version = "4.1.2", features = ["zeroize", "nexusq-kernels"] }
+nexusq-ml-dsa = { path = "crates/nexusq-ml-dsa", version = "4.2.0", features = ["zeroize", "nexusq-kernels"] }
 slh-dsa = { version = "0.2.0-rc.5", features = ["zeroize"] }
 x25519-dalek = { version = "3", features = ["getrandom", "static_secrets", "zeroize"] }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
@@ -67,6 +72,11 @@ getrandom = "0.3"
 clap = { version = "4", features = ["derive", "env", "wrap_help"] }
 serde_json = "1"
 axum = "0.8"
+axum-server = { version = "0.9", features = ["tls-rustls"] }
+rustls = "0.23"
+tokio-rustls = "0.26"
+rustls-pki-types = "1"
+x509-cert = "0.3.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
 tower = { version = "0.5", features = ["util"] }
 rpassword = "7"

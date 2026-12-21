@@ -1,0 +1,288 @@
+name: NEXUS-Q Playground WASM
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/nexusq-core/**'
+      - 'crates/nexusq-ml-dsa/**'
+      - 'crates/nexusq-ml-kem/**'
+      - 'crates/nexusq-wasm/**'
+      - 'site/playground/**'
+      - 'scripts/build-playground-wasm.sh'
+      - 'scripts/wasm-provenance.py'
+      - 'scripts/wasm-release-artifacts.py'
+      - 'scripts/wasm-http-smoke.py'
+      - 'scripts/npm-wasm-package.py'
+      - 'packaging/npm-wasm/**'
+      - 'tests/wasm-browser/**'
+      - 'vercel.json'
+      - '.github/workflows/playground-wasm.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/nexusq-core/**'
+      - 'crates/nexusq-ml-dsa/**'
+      - 'crates/nexusq-ml-kem/**'
+      - 'crates/nexusq-wasm/**'
+      - 'site/playground/**'
+      - 'scripts/build-playground-wasm.sh'
+      - 'scripts/wasm-provenance.py'
+      - 'scripts/wasm-release-artifacts.py'
+      - 'scripts/wasm-http-smoke.py'
+      - 'scripts/npm-wasm-package.py'
+      - 'packaging/npm-wasm/**'
+      - 'tests/wasm-browser/**'
+      - 'vercel.json'
+      - '.github/workflows/playground-wasm.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexusq-playground-wasm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm:
+    name: Build and verify browser WebAssembly package
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.88.0
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt
+      - name: Install pinned wasm-pack
+        run: cargo install wasm-pack --version '=0.13.1' --locked
+      - name: Install pinned Binaryen wasm-opt
+        env:
+          BINARYEN_SHA256: 0290c3779fedf592b8da0ded3032ff55c41a2b7bfa2d6bf7b7bac6f0e6e28963
+        run: |
+          archive="$RUNNER_TEMP/binaryen-version_124-x86_64-linux.tar.gz"
+          curl --fail --location --proto '=https' --tlsv1.2 \
+            --output "$archive" \
+            https://github.com/WebAssembly/binaryen/releases/download/version_124/binaryen-version_124-x86_64-linux.tar.gz
+          echo "$BINARYEN_SHA256  $archive" | sha256sum --check --strict
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-version_124/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check WASM bridge
+        run: cargo check -p nexusq-wasm --target wasm32-unknown-unknown --locked
+      - name: Verify pinned WASM toolchain
+        run: |
+          rustc --version | grep -F 'rustc 1.88.0'
+          wasm-pack --version | grep -F 'wasm-pack 0.13.1'
+          wasm-opt --version | grep -F 'wasm-opt version 124'
+      - name: Build browser package twice for reproducibility
+        run: |
+          wasm-pack build crates/nexusq-wasm --target web --release --out-dir "$RUNNER_TEMP/pkg-a" --out-name nexusq_wasm
+          wasm-pack build crates/nexusq-wasm --target web --release --out-dir "$RUNNER_TEMP/pkg-b" --out-name nexusq_wasm
+          diff -r "$RUNNER_TEMP/pkg-a" "$RUNNER_TEMP/pkg-b"
+      - name: Verify wasm-bindgen CLI actually used by wasm-pack
+        run: |
+          mapfile -t bindgen_bins < <(find "$HOME/.cache/.wasm-pack" -type f -name wasm-bindgen -perm -111 2>/dev/null)
+          test "${#bindgen_bins[@]}" -ge 1
+          for bindgen in "${bindgen_bins[@]}"; do
+            "$bindgen" --version | grep -Fx 'wasm-bindgen 0.2.129'
+          done
+      - name: Upload rebuilt package for provenance regeneration
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexusq-playground-wasm-rebuilt
+          path: ${{ runner.temp }}/pkg-a/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify committed package freshness and provenance
+        run: |
+          python3 scripts/wasm-provenance.py check \
+            --pkg site/playground/pkg \
+            --rebuilt "$RUNNER_TEMP/pkg-a" \
+            --manifest site/playground/pkg/build-info.json
+      - name: Test native bridge API and cryptographic round trips
+        run: cargo test -p nexusq-wasm --locked
+      - name: Test Sealed v1 bindings in headless Chrome
+        run: wasm-pack test --headless --chrome tests/wasm-browser
+      - name: Test Sealed v1 bindings in headless Firefox when available
+        run: |
+          if command -v firefox >/dev/null 2>&1; then
+            wasm-pack test --headless --firefox tests/wasm-browser
+          else
+            echo "Firefox not available in this runner; skipping Firefox browser tests"
+          fi
+      - name: Smoke-test bundler target package
+        run: |
+          wasm-pack build crates/nexusq-wasm --target bundler --release --out-dir "$RUNNER_TEMP/pkg-bundler" --out-name nexusq_wasm
+          test -f "$RUNNER_TEMP/pkg-bundler/nexusq_wasm.js"
+          test -f "$RUNNER_TEMP/pkg-bundler/nexusq_wasm_bg.wasm"
+          test -f "$RUNNER_TEMP/pkg-bundler/nexusq_wasm.d.ts"
+          grep -q 'sealed_seal' "$RUNNER_TEMP/pkg-bundler/nexusq_wasm.d.ts"
+      - name: Smoke-test WASM MIME type and declared CSP
+        run: python3 scripts/wasm-http-smoke.py
+      - name: Upload browser package for preview and release
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexusq-playground-wasm
+          path: site/playground/pkg/
+          if-no-files-found: error
+          retention-days: 14
+
+  artifacts:
+    name: Assemble, attest and verify WASM artifact bundle
+    needs: wasm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: nexusq-playground-wasm-rebuilt
+          path: ${{ runner.temp }}/pkg-rebuilt
+      - name: Assemble deterministic WASM artifact bundle
+        run: |
+          python3 scripts/wasm-release-artifacts.py assemble \
+            --pkg "$RUNNER_TEMP/pkg-rebuilt" \
+            --build-info site/playground/pkg/build-info.json \
+            --out "$RUNNER_TEMP/wasm-dist" \
+            --expected-version 4.2.0 \
+            --repository "$GITHUB_REPOSITORY" \
+            --source-commit "$GITHUB_SHA" \
+            --source-ref "$GITHUB_REF" \
+            --workflow "$GITHUB_WORKFLOW" \
+            --workflow-run-id "$GITHUB_RUN_ID" \
+            --workflow-run-attempt "$GITHUB_RUN_ATTEMPT"
+      - name: Verify bundle integrity and provenance metadata
+        run: |
+          python3 scripts/wasm-release-artifacts.py verify \
+            --dist "$RUNNER_TEMP/wasm-dist" \
+            --expected-commit "$GITHUB_SHA" \
+            --expected-version 4.2.0
+          (cd "$RUNNER_TEMP/wasm-dist" && sha256sum --check --strict SHA256SUMS)
+          cp -a "$RUNNER_TEMP/wasm-dist" "$RUNNER_TEMP/wasm-dist-tampered"
+          printf 'tamper' >> "$RUNNER_TEMP/wasm-dist-tampered/artifact-manifest.json"
+          if python3 scripts/wasm-release-artifacts.py verify \
+              --dist "$RUNNER_TEMP/wasm-dist-tampered" \
+              --expected-commit "$GITHUB_SHA" \
+              --expected-version 4.2.0; then
+            echo "Tampered bundle unexpectedly passed verification" >&2
+            exit 1
+          fi
+      - name: Attest WASM artifact bundle
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/wasm-dist/*.tar.gz
+            ${{ runner.temp }}/wasm-dist/artifact-manifest.json
+            ${{ runner.temp }}/wasm-dist/SHA256SUMS
+      - name: Verify GitHub artifact attestations
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in "$RUNNER_TEMP"/wasm-dist/*; do
+            gh attestation verify "$file" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/playground-wasm.yml" \
+              --source-ref "$GITHUB_REF"
+          done
+      - name: Note skipped attestation for fork pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: echo "Attestation skipped for fork pull request; integrity checks still ran." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload final WASM artifact bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexusq-wasm-4.2.0-${{ github.sha }}
+          path: ${{ runner.temp }}/wasm-dist/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Summarize WASM artifact bundle
+        run: |
+          {
+            echo "## NEXUS-Q WASM artifact bundle"
+            echo "- Version: 4.2.0"
+            echo "- Source commit: \`$GITHUB_SHA\`"
+            echo "- Source ref: \`$GITHUB_REF\`"
+            echo "- Actions artifact: \`nexusq-wasm-4.2.0-$GITHUB_SHA\`"
+            echo "- This is not a GitHub Release, tag, npm package, or crates.io publication."
+            echo
+            echo '```text'
+            cat "$RUNNER_TEMP/wasm-dist/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  npm-package:
+    name: Assemble and verify independent @nexusq/wasm npm package (dry-run only)
+    needs: wasm
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Assemble @nexusq/wasm staging package
+        run: |
+          python3 scripts/npm-wasm-package.py assemble \
+            --out "$RUNNER_TEMP/npm-wasm" \
+            --packaging-commit "$GITHUB_SHA"
+      - name: Verify staging integrity and provenance
+        run: |
+          python3 scripts/npm-wasm-package.py verify \
+            --out "$RUNNER_TEMP/npm-wasm" \
+            --packaging-commit "$GITHUB_SHA"
+          (cd "$RUNNER_TEMP/npm-wasm" && sha256sum --check --strict SHA256SUMS)
+          cp -a "$RUNNER_TEMP/npm-wasm" "$RUNNER_TEMP/npm-wasm-tampered"
+          printf 'tamper' >> "$RUNNER_TEMP/npm-wasm-tampered/README.md"
+          if python3 scripts/npm-wasm-package.py verify \
+              --out "$RUNNER_TEMP/npm-wasm-tampered" \
+              --packaging-commit "$GITHUB_SHA"; then
+            echo "Tampered npm staging unexpectedly passed verification" >&2
+            exit 1
+          fi
+      - name: npm pack dry-run (never publishes)
+        run: |
+          cd "$RUNNER_TEMP/npm-wasm"
+          npm pack --dry-run --json > "$RUNNER_TEMP/npm-pack.json"
+          python3 - "$RUNNER_TEMP/npm-pack.json" <<'PYEOF'
+          import json, sys
+          data = json.load(open(sys.argv[1]))[0]
+          assert data["name"] == "@nexusq/wasm", data["name"]
+          assert data["version"] == "0.1.0", data["version"]
+          files = sorted(f["path"] for f in data["files"])
+          expected = sorted([
+              "LICENSE-APACHE", "LICENSE-MIT", "README.md", "SHA256SUMS",
+              "artifact-manifest.json", "build-info.json", "nexusq_wasm.d.ts",
+              "nexusq_wasm.js", "nexusq_wasm_bg.wasm",
+              "nexusq_wasm_bg.wasm.d.ts", "package.json",
+          ])
+          assert files == expected, files
+          print(f"npm pack dry-run: {data['filename']} {data['size']} bytes, {len(files)} files")
+          PYEOF
+      - name: Summarize npm package dry-run
+        run: |
+          {
+            echo "## @nexusq/wasm npm package (dry-run only)"
+            echo "- Version: 0.1.0 (independent SemVer line)"
+            echo "- Packaging commit: \`$GITHUB_SHA\` (workflow commit; on pull_request events this is GitHub's temporary merge ref, not the binary producer)"
+            echo "- Binary source commit: see \`binary_source_commit\` in artifact-manifest.json / \`producer.source_commit\` in build-info.json"
+            echo "- Nothing was published to npm."
+            echo
+            echo '```text'
+            cat "$RUNNER_TEMP/npm-wasm/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

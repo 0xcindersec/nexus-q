@@ -1,3 +1,5 @@
+> **Project maintenance scope:** Rust is the sole actively maintained development ecosystem. The C ABI remains a low-level interoperability boundary. Python and the other language bindings are historical maintenance-mode components, not supported primary interfaces.
+
 # NEXUS-Q — Architecture
 
 > **Status:** Living reference document

@@ -21,6 +21,12 @@ The exact algorithm/purpose combinations exposed by a given interface are constr
 
 The primary hybrid KEM design combines ML-KEM with X25519. Hybridization is intended to retain security if one component is weakened, subject to the assumptions and composition documented in [Cryptography](../CRYPTOGRAPHY.md).
 
+Vault identifiers need care: `mlkem768` and `mlkem1024` are hybrid keys with
+X25519, not plain ML-KEM keys. Hybrid TLS key establishment also does not make
+the current server/proxy leaf certificate post-quantum. See the
+[Migration Guide](MIGRATION.md) for the capability matrix and migration
+routes.
+
 ## What NEXUS-Q does not guarantee
 
 NEXUS-Q does not make a general-purpose device into an HSM, does not defeat a fully compromised operating system, and does not provide physical side-channel protection by itself.

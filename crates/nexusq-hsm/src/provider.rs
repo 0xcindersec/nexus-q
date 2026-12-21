@@ -1,9 +1,11 @@
 use std::{fmt, sync::Arc};
 
 use cryptoki::{
-    context::{CInitializeArgs, CInitializeFlags, Pkcs11},
+    context::{CInitializeArgs, CInitializeFlags, Function, Pkcs11},
+    error::{Error as CryptokiError, RvError},
     mechanism::{
         Mechanism,
+        aead::GcmParams,
         dsa::{HedgeType, SignAdditionalContext},
     },
     object::{Attribute, AttributeType, KeyType, MlDsaParameterSetType, ObjectClass, ObjectHandle},
@@ -110,7 +112,7 @@ impl Pkcs11Provider {
             token_label,
             token_serial,
         });
-        // Authenticate once during initialization so configuration failures surface early.
+        // Authenticate every session; PKCS#11 may report that the application is already logged in.
         let _session = provider.open_session()?;
         Ok(provider)
     }
@@ -171,9 +173,10 @@ impl Pkcs11Provider {
             .open_rw_session(self.slot)
             .map_err(|e| HsmError::Pkcs11(e.to_string()))?;
         let pin = AuthPin::new(self.pin.as_str().to_owned().into());
-        session
-            .login(UserType::User, Some(&pin))
-            .map_err(|e| HsmError::Pkcs11(e.to_string()))?;
+        match session.login(UserType::User, Some(&pin)) {
+            Ok(()) | Err(CryptokiError::Pkcs11(RvError::UserAlreadyLoggedIn, Function::Login)) => {}
+            Err(error) => return Err(HsmError::Pkcs11(error.to_string())),
+        }
         Ok(session)
     }
 
@@ -359,6 +362,257 @@ impl Pkcs11Provider {
             }
         }
         Ok(extractable == Some(false) && sensitive == Some(true))
+    }
+}
+
+/// Opaque reference to a token-resident, non-extractable AES-256 key.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pkcs11AesKeyRef {
+    id: Vec<u8>,
+    label: String,
+    token_label: String,
+    token_serial: String,
+}
+impl Pkcs11AesKeyRef {
+    /// PKCS#11 token label bound to this key reference.
+    pub fn token_label(&self) -> &str {
+        &self.token_label
+    }
+    /// PKCS#11 token serial bound to this key reference.
+    pub fn token_serial(&self) -> &str {
+        &self.token_serial
+    }
+}
+
+impl fmt::Debug for Pkcs11AesKeyRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Pkcs11AesKeyRef")
+            .field("id", &"[redacted]")
+            .field("label", &self.label)
+            .field("token_label", &self.token_label)
+            .field("token_serial", &self.token_serial)
+            .finish()
+    }
+}
+
+/// AES-GCM output from the HSM. The key itself never leaves the token.
+#[derive(Debug, Clone)]
+pub struct AesGcmCiphertext {
+    pub ciphertext: Vec<u8>,
+    pub initialization_vector: Vec<u8>,
+    pub authentication_tag: Vec<u8>,
+}
+
+impl Pkcs11Provider {
+    /// Generate a persistent, sensitive, non-extractable AES-256 key for XKS.
+    pub fn generate_aes256_gcm_key(&self, label: &str) -> Result<Pkcs11AesKeyRef, HsmError> {
+        validate_label(label)?;
+        let session = self.open_session()?;
+        let existing = session
+            .find_objects(&[Attribute::Label(label.as_bytes().to_vec())])
+            .map_err(|e| HsmError::Pkcs11(e.to_string()))?;
+        if !existing.is_empty() {
+            return Err(HsmError::KeyAlreadyExists);
+        }
+        let mut id = [0u8; 20];
+        fill(&mut id).map_err(|_| HsmError::Randomness)?;
+        session
+            .generate_key(
+                &Mechanism::AesKeyGen,
+                &[
+                    Attribute::Token(true),
+                    Attribute::Private(true),
+                    Attribute::Sensitive(true),
+                    Attribute::Extractable(false),
+                    Attribute::Encrypt(true),
+                    Attribute::Decrypt(true),
+                    Attribute::ValueLen(32.into()),
+                    Attribute::Label(label.as_bytes().to_vec()),
+                    Attribute::Id(id.to_vec()),
+                ],
+            )
+            .map_err(|e| HsmError::Pkcs11(e.to_string()))?;
+        let key = Pkcs11AesKeyRef {
+            id: id.to_vec(),
+            label: label.to_owned(),
+            token_label: self.token_label.clone(),
+            token_serial: self.token_serial.clone(),
+        };
+        match self.aes256_key_is_protected(&key) {
+            Ok(true) => Ok(key),
+            Ok(false) => {
+                let _ = self.destroy_aes256_gcm_key(&key);
+                Err(HsmError::InvalidConfig)
+            }
+            Err(error) => {
+                let _ = self.destroy_aes256_gcm_key(&key);
+                Err(error)
+            }
+        }
+    }
+
+    fn find_aes_key(
+        &self,
+        session: &Session,
+        key: &Pkcs11AesKeyRef,
+    ) -> Result<ObjectHandle, HsmError> {
+        if key.token_label != self.token_label || key.token_serial != self.token_serial {
+            return Err(HsmError::InvalidConfig);
+        }
+        let template = [
+            Attribute::Class(ObjectClass::SECRET_KEY),
+            Attribute::KeyType(KeyType::AES),
+            Attribute::Id(key.id.clone()),
+        ];
+        let mut found = session
+            .find_objects(&template)
+            .map_err(|e| HsmError::Pkcs11(e.to_string()))?;
+        match found.len() {
+            0 => Err(HsmError::KeyNotFound),
+            1 => Ok(found.remove(0)),
+            _ => Err(HsmError::KeyReferenceAmbiguous),
+        }
+    }
+
+    /// Confirm that the referenced key is AES-256, sensitive and non-extractable.
+    pub fn aes256_key_is_protected(&self, key: &Pkcs11AesKeyRef) -> Result<bool, HsmError> {
+        let session = self.open_session()?;
+        let handle = self.find_aes_key(&session, key)?;
+        let attrs = session
+            .get_attributes(
+                handle,
+                &[
+                    AttributeType::ValueLen,
+                    AttributeType::Sensitive,
+                    AttributeType::Extractable,
+                    AttributeType::Encrypt,
+                    AttributeType::Decrypt,
+                ],
+            )
+            .map_err(|e| HsmError::Pkcs11(e.to_string()))?;
+        let mut len_32 = None;
+        let mut sensitive = None;
+        let mut extractable = None;
+        let mut encrypt = None;
+        let mut decrypt = None;
+        for attr in attrs {
+            match attr {
+                Attribute::ValueLen(v) => len_32 = Some(*v == 32),
+                Attribute::Sensitive(v) => sensitive = Some(v),
+                Attribute::Extractable(v) => extractable = Some(v),
+                Attribute::Encrypt(v) => encrypt = Some(v),
+                Attribute::Decrypt(v) => decrypt = Some(v),
+                _ => {}
+            }
+        }
+        Ok(len_32 == Some(true)
+            && sensitive == Some(true)
+            && extractable == Some(false)
+            && encrypt == Some(true)
+            && decrypt == Some(true))
+    }
+
+    /// Perform AES-256-GCM inside the token and return ciphertext, IV and detached tag.
+    pub fn encrypt_aes256_gcm(
+        &self,
+        key: &Pkcs11AesKeyRef,
+        plaintext: &[u8],
+        aad: &[u8],
+    ) -> Result<AesGcmCiphertext, HsmError> {
+        let session = self.open_session()?;
+        let handle = self.find_aes_key(&session, key)?;
+        let mut iv = [0u8; 12];
+        fill(&mut iv).map_err(|_| HsmError::Randomness)?;
+        let mut encrypted = {
+            let mechanism = Mechanism::AesGcm(
+                GcmParams::new(&mut iv, aad, 128.into())
+                    .map_err(|e| HsmError::Pkcs11(e.to_string()))?,
+            );
+            session
+                .encrypt(&mechanism, handle, plaintext)
+                .map_err(|e| HsmError::Pkcs11(e.to_string()))?
+        };
+        if encrypted.len() < 16 {
+            return Err(HsmError::Pkcs11(
+                "HSM returned a truncated AES-GCM result".into(),
+            ));
+        }
+        let tag = encrypted.split_off(encrypted.len() - 16);
+        Ok(AesGcmCiphertext {
+            ciphertext: encrypted,
+            initialization_vector: iv.to_vec(),
+            authentication_tag: tag,
+        })
+    }
+
+    /// Decrypt AES-256-GCM inside the token. Authentication failures return an error without plaintext.
+    pub fn decrypt_aes256_gcm(
+        &self,
+        key: &Pkcs11AesKeyRef,
+        ciphertext: &[u8],
+        iv: &[u8],
+        tag: &[u8],
+        aad: &[u8],
+    ) -> Result<Vec<u8>, HsmError> {
+        if !(iv.len() == 12 || iv.len() == 16) || tag.len() != 16 {
+            return Err(HsmError::InvalidConfig);
+        }
+        let session = self.open_session()?;
+        let handle = self.find_aes_key(&session, key)?;
+        let mut nonce = iv.to_vec();
+        let mechanism = Mechanism::AesGcm(
+            GcmParams::new(&mut nonce, aad, 128.into())
+                .map_err(|e| HsmError::Pkcs11(e.to_string()))?,
+        );
+        let mut combined = Vec::with_capacity(ciphertext.len() + tag.len());
+        combined.extend_from_slice(ciphertext);
+        combined.extend_from_slice(tag);
+        session
+            .decrypt(&mechanism, handle, &combined)
+            .map_err(|error| match error {
+                CryptokiError::Pkcs11(
+                    RvError::EncryptedDataInvalid | RvError::EncryptedDataLenRange,
+                    _,
+                ) => HsmError::InvalidCiphertext,
+                other => HsmError::Pkcs11(other.to_string()),
+            })
+    }
+
+    /// Destroy a token-resident AES key after an independently authorized lifecycle operation.
+    pub fn destroy_aes256_gcm_key(&self, key: &Pkcs11AesKeyRef) -> Result<(), HsmError> {
+        let session = self.open_session()?;
+        let handle = self.find_aes_key(&session, key)?;
+        session
+            .destroy_object(handle)
+            .map_err(|e| HsmError::Pkcs11(e.to_string()))
+    }
+
+    /// Exercise AES-256-GCM with a dedicated, non-exportable health-check key inside the token.
+    pub fn aes256_gcm_self_test(&self, key: &Pkcs11AesKeyRef) -> Result<(), HsmError> {
+        if !self.aes256_key_is_protected(key)? {
+            return Err(HsmError::InvalidConfig);
+        }
+        let plaintext = b"NEXUS-Q XKS HSM health probe";
+        let aad = b"NEXUS-Q XKS health check";
+        let encrypted = self.encrypt_aes256_gcm(key, plaintext, aad)?;
+        let recovered = self.decrypt_aes256_gcm(
+            key,
+            &encrypted.ciphertext,
+            &encrypted.initialization_vector,
+            &encrypted.authentication_tag,
+            aad,
+        )?;
+        if recovered.as_slice() != plaintext {
+            return Err(HsmError::Pkcs11(
+                "AES-GCM self-test round-trip mismatch".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Check that the PKCS#11 token can accept an authenticated session.
+    pub fn health_check(&self) -> Result<(), HsmError> {
+        self.open_session().map(|_| ())
     }
 }
 

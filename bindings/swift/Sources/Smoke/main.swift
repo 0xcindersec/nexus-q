@@ -25,7 +25,7 @@ do {
 
     guard FileManager.default.fileExists(atPath: path) else { fail("vault file was not created") }
     guard vault.path == path else { fail("vault.path does not match input") }
-    guard vault.formatVersion == 1 else { fail("format_version must be 1, got \(vault.formatVersion)") }
+    guard vault.formatVersion == 2 else { fail("format_version must be 2, got \(vault.formatVersion)") }
 
     print("vault created at \(vault.path)")
     print("vault format version: \(vault.formatVersion)")

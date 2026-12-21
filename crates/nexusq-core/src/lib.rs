@@ -16,7 +16,7 @@
 //! identity types, the policy types and the most used crypto
 //! primitives. Everything else is reachable through the module tree.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 pub mod crypto;
 pub mod error;
@@ -33,13 +33,15 @@ pub use observability::{Metrics, OBSERVABILITY_SCHEMA_VERSION};
 /// Build-time cryptographic backend selected for ML-KEM and ML-DSA.
 ///
 /// This reports the compiled provider; it is not a runtime selector. The
-/// native provider is experimental and must be explicitly enabled with the
-/// `native-backend` Cargo feature.
+/// native provider is the default (`native-backend` Cargo feature, on by
+/// default); `--no-default-features` selects the RustCrypto fallback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BackendInfo {
     /// Stable machine-readable provider identifier.
     pub name: &'static str,
-    /// Whether the selected provider is experimental and unaudited.
+    /// Whether the selected provider is experimental. The stabilized
+    /// native backend and the RustCrypto fallback both report `false`;
+    /// neither claim is an independent audit or FIPS validation.
     pub experimental: bool,
     /// Whether native backend support was compiled into this build.
     pub native_available: bool,
@@ -47,15 +49,15 @@ pub struct BackendInfo {
 
 /// Describes the cryptographic provider compiled into this build.
 ///
-/// RustCrypto remains the default. Enabling `native-backend` selects the
-/// experimental native implementation at compile time; it does not provide
-/// a runtime fallback or change the provider of an already-built binary.
+/// The native backend is the default. Building with
+/// `--no-default-features` selects the RustCrypto fallback at compile
+/// time; there is no runtime switch for an already-built binary.
 pub const fn backend_info() -> BackendInfo {
     #[cfg(feature = "native-backend")]
     {
         BackendInfo {
-            name: "native-experimental",
-            experimental: true,
+            name: "native",
+            experimental: false,
             native_available: true,
         }
     }
@@ -88,8 +90,8 @@ pub mod prelude {
     pub use crate::storage::StorageError;
 
     pub use crate::vault::{
-        Algorithm, KeyId, KeyMetadata, KeyRecord, KeyStatus, Purpose, Session, Timestamp, Vault,
-        VaultError, WrappedKeyMaterial,
+        Algorithm, KeyId, KeyMetadata, KeyRecord, KeyStatus, MigrationReport, Purpose, Session,
+        Timestamp, Vault, VaultCipher, VaultError, WrappedKeyMaterial,
     };
 
     pub use crate::identity::{Credential, Identity, IdentityId, IdentityStatus};
@@ -116,7 +118,7 @@ mod backend_info_tests {
         #[cfg(feature = "native-backend")]
         assert_eq!(
             (info.name, info.experimental, info.native_available),
-            ("native-experimental", true, true)
+            ("native", false, true)
         );
         #[cfg(not(feature = "native-backend"))]
         assert_eq!(

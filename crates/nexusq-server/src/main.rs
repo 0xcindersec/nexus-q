@@ -1,7 +1,9 @@
 //! `nexusq-server` — authenticated HTTP service for NEXUS-Q.
 
+mod tls;
+
 use std::{
-    env,
+    env, fs,
     net::{IpAddr, SocketAddr},
     path::PathBuf,
     result::Result as StdResult,
@@ -33,6 +35,7 @@ const DEFAULT_RATE_LIMIT: u32 = 60;
 const SESSION_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const MAX_REQUEST_BODY_BYTES: usize = 1024 * 1024;
 const MIN_SERVER_TOKEN_BYTES: usize = 32;
+const MAX_SERVER_TOKEN_FILE_BYTES: u64 = 8192;
 
 #[derive(Clone)]
 struct AppState {
@@ -42,6 +45,7 @@ struct AppState {
     max_request_body_bytes: usize,
     metrics: Metrics,
     trusted_proxy_ips: Arc<std::collections::HashSet<IpAddr>>,
+    tls_info: tls::TlsInfo,
 }
 
 struct ServerVault {
@@ -62,24 +66,27 @@ struct ServerConfig {
     max_request_body_bytes: usize,
     trusted_tls_termination: bool,
     trusted_proxy_ips: std::collections::HashSet<IpAddr>,
+    tls_cert_file: Option<PathBuf>,
+    tls_key_file: Option<PathBuf>,
+    tls_pq_cert_file: Option<PathBuf>,
+    tls_pq_key_file: Option<PathBuf>,
+    tls_cert_mode: tls::CertificateMode,
 }
 
 impl ServerConfig {
+    fn tls_enabled(&self) -> bool {
+        self.tls_cert_file.is_some() && self.tls_key_file.is_some()
+    }
+
     fn from_env() -> StdResult<Self, Box<dyn std::error::Error>> {
         let vault_path = env::var_os("NEXUSQ_VAULT_PATH")
             .map(PathBuf::from)
             .ok_or_else(|| std::io::Error::other("NEXUSQ_VAULT_PATH is required"))?;
 
-        let server_token = env::var("NEXUSQ_SERVER_TOKEN").map_err(|_| {
-            std::io::Error::other(
-                "NEXUSQ_SERVER_TOKEN is required; server refuses unauthenticated startup",
-            )
-        })?;
-        if server_token.len() < MIN_SERVER_TOKEN_BYTES {
-            return Err(
-                std::io::Error::other("NEXUSQ_SERVER_TOKEN must be at least 32 bytes").into(),
-            );
-        }
+        let server_token = load_server_token(
+            env::var_os("NEXUSQ_SERVER_TOKEN"),
+            env::var_os("NEXUSQ_SERVER_TOKEN_FILE").map(PathBuf::from),
+        )?;
 
         let addr = env::var("NEXUSQ_SERVER_ADDR")
             .unwrap_or_else(|_| DEFAULT_ADDR.into())
@@ -96,19 +103,44 @@ impl ServerConfig {
             .unwrap_or(false);
         let trusted_proxy_ips = parse_trusted_proxy_ips()?;
 
-        if !addr.ip().is_loopback() && !trusted_tls_termination {
+        let tls_cert_file = env::var_os("NEXUSQ_TLS_CERT_FILE").map(PathBuf::from);
+        let tls_key_file = env::var_os("NEXUSQ_TLS_KEY_FILE").map(PathBuf::from);
+        let tls_configured = tls_pair_configured(&tls_cert_file, &tls_key_file)?;
+        let tls_pq_cert_file = env::var_os("NEXUSQ_TLS_PQ_CERT_FILE").map(PathBuf::from);
+        let tls_pq_key_file = env::var_os("NEXUSQ_TLS_PQ_KEY_FILE").map(PathBuf::from);
+        let pq_configured =
+            tls_pair_configured(&tls_pq_cert_file, &tls_pq_key_file).map_err(|_| {
+                std::io::Error::other(
+                    "NEXUSQ_TLS_PQ_CERT_FILE and NEXUSQ_TLS_PQ_KEY_FILE must be set together",
+                )
+            })?;
+        let tls_cert_mode = match env::var("NEXUSQ_TLS_CERT_MODE") {
+            Ok(value) => tls::CertificateMode::parse(&value).ok_or_else(|| {
+                std::io::Error::other(
+                    "NEXUSQ_TLS_CERT_MODE must be classical, dual-prefer-pq or dual-pq-only",
+                )
+            })?,
+            Err(_) if pq_configured => tls::CertificateMode::DualPreferPq,
+            Err(_) => tls::CertificateMode::Classical,
+        };
+        if tls_cert_mode != tls::CertificateMode::Classical && !pq_configured {
             return Err(std::io::Error::other(
-                "non-loopback TCP requires NEXUSQ_TRUSTED_TLS_TERMINATION=1; plaintext remote exposure is refused",
+                "dual certificate mode requires NEXUSQ_TLS_PQ_CERT_FILE and NEXUSQ_TLS_PQ_KEY_FILE",
             )
             .into());
         }
-
-        if trusted_tls_termination && !addr.ip().is_loopback() && trusted_proxy_ips.is_empty() {
+        if pq_configured && !tls_configured {
             return Err(std::io::Error::other(
-                "non-loopback trusted proxy mode requires NEXUSQ_TRUSTED_PROXY_IPS",
+                "post-quantum TLS certificate requires the classical NEXUSQ_TLS_CERT_FILE pair",
             )
             .into());
         }
+        check_bind_guard(
+            addr,
+            tls_configured,
+            trusted_tls_termination,
+            &trusted_proxy_ips,
+        )?;
 
         Ok(Self {
             vault_path,
@@ -118,8 +150,144 @@ impl ServerConfig {
             max_request_body_bytes,
             trusted_tls_termination,
             trusted_proxy_ips,
+            tls_cert_file,
+            tls_key_file,
+            tls_pq_cert_file,
+            tls_pq_key_file,
+            tls_cert_mode,
         })
     }
+}
+
+/// Load the bearer token from exactly one source.
+///
+/// `NEXUSQ_SERVER_TOKEN_FILE` is the preferred deployment mechanism
+/// (Docker/Kubernetes secrets, systemd credentials, ...): the token never
+/// appears in the process environment. The legacy environment variable
+/// remains supported, but setting both is ambiguous and refused.
+fn load_server_token(
+    token_env: Option<std::ffi::OsString>,
+    token_file: Option<PathBuf>,
+) -> StdResult<String, Box<dyn std::error::Error>> {
+    let token = match (token_env, token_file) {
+        (Some(_), Some(_)) => {
+            return Err(std::io::Error::other(
+                "set only one of NEXUSQ_SERVER_TOKEN and NEXUSQ_SERVER_TOKEN_FILE",
+            )
+            .into());
+        }
+        (Some(value), None) => value
+            .into_string()
+            .map_err(|_| std::io::Error::other("NEXUSQ_SERVER_TOKEN must be valid UTF-8"))?,
+        (None, Some(path)) => read_secret_file(&path, "NEXUSQ_SERVER_TOKEN_FILE")?,
+        (None, None) => {
+            return Err(std::io::Error::other(
+                "NEXUSQ_SERVER_TOKEN or NEXUSQ_SERVER_TOKEN_FILE is required; server refuses unauthenticated startup",
+            )
+            .into());
+        }
+    };
+    validate_server_token(token)
+}
+
+fn validate_server_token(token: String) -> StdResult<String, Box<dyn std::error::Error>> {
+    if token.len() < MIN_SERVER_TOKEN_BYTES {
+        return Err(std::io::Error::other("server token must be at least 32 bytes").into());
+    }
+    if token
+        .bytes()
+        .any(|byte| byte == 0 || byte == b'\n' || byte == b'\r')
+    {
+        return Err(std::io::Error::other(
+            "server token must not contain NUL or newline characters",
+        )
+        .into());
+    }
+    Ok(token)
+}
+
+/// Read a secret file without ever including its contents in errors/logs.
+/// One trailing LF/CRLF is stripped so `printf %s "$token" > file` and
+/// editor-created files behave the same. On Unix the file must be mode
+/// 0400 or 0600, matching the TLS private-key rule.
+fn read_secret_file(
+    path: &std::path::Path,
+    variable: &str,
+) -> StdResult<String, Box<dyn std::error::Error>> {
+    let metadata = fs::metadata(path)
+        .map_err(|_| std::io::Error::other(format!("{variable} file cannot be read")))?;
+    if !metadata.is_file() || metadata.len() > MAX_SERVER_TOKEN_FILE_BYTES {
+        return Err(std::io::Error::other(format!(
+            "{variable} must be a regular file of at most {MAX_SERVER_TOKEN_FILE_BYTES} bytes"
+        ))
+        .into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = metadata.permissions().mode() & 0o777;
+        if mode != 0o400 && mode != 0o600 {
+            return Err(std::io::Error::other(format!(
+                "{variable} file must have mode 0400 or 0600"
+            ))
+            .into());
+        }
+    }
+    let mut contents = Zeroizing::new(
+        fs::read(path)
+            .map_err(|_| std::io::Error::other(format!("{variable} file cannot be read")))?,
+    );
+    if contents.last() == Some(&b'\n') {
+        contents.pop();
+        if contents.last() == Some(&b'\r') {
+            contents.pop();
+        }
+    }
+    String::from_utf8(contents.to_vec()).map_err(|_| {
+        std::io::Error::other(format!("{variable} file must contain valid UTF-8")).into()
+    })
+}
+
+/// Validate the TLS certificate/key pair of environment variables.
+/// Returns `Ok(true)` when both are set (TLS on), `Ok(false)` when
+/// neither is set (TLS off), and `Err` when exactly one is set.
+fn tls_pair_configured(
+    cert: &Option<PathBuf>,
+    key: &Option<PathBuf>,
+) -> StdResult<bool, Box<dyn std::error::Error>> {
+    match (cert, key) {
+        (Some(_), Some(_)) => Ok(true),
+        (None, None) => Ok(false),
+        _ => Err(std::io::Error::other(
+            "NEXUSQ_TLS_CERT_FILE and NEXUSQ_TLS_KEY_FILE must be set together",
+        )
+        .into()),
+    }
+}
+
+/// The startup bind guard: a non-loopback bind needs either native TLS
+/// termination in this server or a trusted TLS-terminating proxy.
+fn check_bind_guard(
+    addr: SocketAddr,
+    tls_configured: bool,
+    trusted_tls_termination: bool,
+    trusted_proxy_ips: &std::collections::HashSet<IpAddr>,
+) -> StdResult<(), Box<dyn std::error::Error>> {
+    if !addr.ip().is_loopback() && !trusted_tls_termination && !tls_configured {
+        return Err(std::io::Error::other(
+            "non-loopback TCP requires TLS (NEXUSQ_TLS_CERT_FILE + NEXUSQ_TLS_KEY_FILE) or NEXUSQ_TRUSTED_TLS_TERMINATION=1; plaintext remote exposure is refused",
+        )
+        .into());
+    }
+
+    if trusted_tls_termination && !addr.ip().is_loopback() && trusted_proxy_ips.is_empty() {
+        return Err(std::io::Error::other(
+            "non-loopback trusted proxy mode requires NEXUSQ_TRUSTED_PROXY_IPS",
+        )
+        .into());
+    }
+
+    Ok(())
 }
 
 fn parse_positive_u32_value(value: &str) -> StdResult<u32, Box<dyn std::error::Error>> {
@@ -214,6 +382,7 @@ struct HealthResponse {
     pqc_backend: &'static str,
     pqc_backend_experimental: bool,
     native_pqc_backend_available: bool,
+    tls: tls::TlsInfo,
 }
 
 #[derive(Serialize)]
@@ -289,6 +458,29 @@ async fn main() -> StdResult<(), Box<dyn std::error::Error>> {
         .init();
 
     let config = ServerConfig::from_env()?;
+    // Fail fast on TLS problems before opening the vault.
+    let tls = if config.tls_enabled() {
+        let cert = config
+            .tls_cert_file
+            .as_ref()
+            .expect("TLS enabled implies cert file");
+        let key = config
+            .tls_key_file
+            .as_ref()
+            .expect("TLS enabled implies key file");
+        Some(match (&config.tls_pq_cert_file, &config.tls_pq_key_file) {
+            (Some(pq_cert), Some(pq_key)) => {
+                tls::load_dual_tls_config(cert, key, pq_cert, pq_key, config.tls_cert_mode)?
+            }
+            _ => tls::load_tls_config(cert, key)?,
+        })
+    } else {
+        None
+    };
+    let tls_info = tls
+        .as_ref()
+        .map(|(_, info)| info.clone())
+        .unwrap_or_else(tls::TlsInfo::disabled);
     let vault = Vault::open(&config.vault_path)?;
 
     let state = AppState {
@@ -304,6 +496,7 @@ async fn main() -> StdResult<(), Box<dyn std::error::Error>> {
         max_request_body_bytes: config.max_request_body_bytes,
         metrics: Metrics::default(),
         trusted_proxy_ips: Arc::new(config.trusted_proxy_ips.clone()),
+        tls_info: tls_info.clone(),
     };
 
     let app = build_app(state);
@@ -313,15 +506,39 @@ async fn main() -> StdResult<(), Box<dyn std::error::Error>> {
         rate_limit = config.rate_limit,
         max_request_body_bytes = config.max_request_body_bytes,
         trusted_tls_termination = config.trusted_tls_termination,
+        tls_enabled = tls_info.enabled,
         "nexusq-server listening"
     );
-    let listener = tokio::net::TcpListener::bind(config.addr).await?;
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown_signal())
-    .await?;
+    if let Some((_, info)) = &tls {
+        tracing::info!(
+            tls_version = info.version,
+            tls_cert_sha256 = info.cert_sha256.as_deref().unwrap_or(""),
+            "hybrid TLS 1.3 enabled (X25519MLKEM768 first)"
+        );
+    }
+    if let Some((server_config, _)) = tls {
+        let handle = axum_server::Handle::new();
+        let shutdown_handle = handle.clone();
+        tokio::spawn(async move {
+            shutdown_signal().await;
+            shutdown_handle.graceful_shutdown(Some(Duration::from_secs(30)));
+        });
+        axum_server::bind_rustls(
+            config.addr,
+            axum_server::tls_rustls::RustlsConfig::from_config(server_config),
+        )
+        .handle(handle)
+        .serve(app.into_make_service_with_connect_info::<SocketAddr>())
+        .await?;
+    } else {
+        let listener = tokio::net::TcpListener::bind(config.addr).await?;
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    }
     Ok(())
 }
 
@@ -581,13 +798,14 @@ fn is_bearer_authorized(value: &str, expected: &str) -> bool {
     ))
 }
 
-async fn health() -> Json<HealthResponse> {
+async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
     let provider = nexusq_core::backend_info();
     Json(HealthResponse {
         status: "ok",
         pqc_backend: provider.name,
         pqc_backend_experimental: provider.experimental,
         native_pqc_backend_available: provider.native_available,
+        tls: state.tls_info.clone(),
     })
 }
 
@@ -961,6 +1179,73 @@ mod tests {
     use super::*;
 
     #[test]
+    fn server_token_sources_are_exclusive_and_required() {
+        let token = "a".repeat(32);
+        assert_eq!(
+            load_server_token(Some(token.clone().into()), None).unwrap(),
+            token
+        );
+        assert!(load_server_token(None, None).is_err());
+        assert!(
+            load_server_token(
+                Some(token.into()),
+                Some(PathBuf::from("/run/secrets/token"))
+            )
+            .is_err()
+        );
+        assert!(load_server_token(Some("too-short".into()), None).is_err());
+        assert!(load_server_token(Some(format!("{}\n", "a".repeat(32)).into()), None).is_err());
+    }
+
+    #[test]
+    fn server_token_file_strips_one_trailing_newline() {
+        let dir = std::env::temp_dir().join(format!(
+            "nexusq-server-token-file-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("token");
+        std::fs::write(&path, format!("{}\r\n", "b".repeat(32))).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        assert_eq!(
+            load_server_token(None, Some(path.clone())).unwrap(),
+            "b".repeat(32)
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(load_server_token(None, Some(path)).is_err());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tls_pair_requires_both_files() {
+        assert!(!tls_pair_configured(&None, &None).unwrap());
+        let cert = Some(PathBuf::from("cert.pem"));
+        let key = Some(PathBuf::from("key.pem"));
+        assert!(tls_pair_configured(&cert, &key).unwrap());
+        assert!(tls_pair_configured(&cert, &None).is_err());
+        assert!(tls_pair_configured(&None, &key).is_err());
+    }
+
+    #[test]
+    fn non_loopback_bind_accepts_native_tls() {
+        let empty = std::collections::HashSet::new();
+        let remote: SocketAddr = "192.0.2.1:8443".parse().unwrap();
+        assert!(check_bind_guard(remote, true, false, &empty).is_ok());
+        assert!(check_bind_guard(remote, false, false, &empty).is_err());
+        let loopback: SocketAddr = "127.0.0.1:8443".parse().unwrap();
+        assert!(check_bind_guard(loopback, false, false, &empty).is_ok());
+    }
+
+    #[test]
     fn positive_integer_parsers_have_safe_defaults_and_reject_invalid_values() {
         assert_eq!(parse_positive_u32("NEXUSQ_TEST_MISSING", 60).unwrap(), 60);
         assert!(parse_positive_u32_value("0").is_err());
@@ -1054,6 +1339,7 @@ mod tests {
             max_request_body_bytes: MAX_REQUEST_BODY_BYTES,
             metrics: Metrics::default(),
             trusted_proxy_ips: Arc::new(std::collections::HashSet::new()),
+            tls_info: tls::TlsInfo::disabled(),
         }
     }
 
@@ -1137,6 +1423,7 @@ mod tests {
             health["pqc_backend_experimental"],
             nexusq_core::backend_info().experimental
         );
+        assert_eq!(health["tls"]["enabled"], false);
 
         let response = app
             .oneshot(
@@ -1277,6 +1564,366 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn http_create_key_accepts_new_parameter_sets() {
+        use axum::body::{Body, to_bytes};
+        use axum::http::{Method, Request};
+        use tower::ServiceExt;
+        let dir = std::env::temp_dir().join(format!(
+            "nexusq-server-new-algorithms-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let vault_path = dir.join("vault.nqx");
+        Vault::create(&vault_path, b"test-password", None).unwrap();
+        let state = test_state(vault_path.clone());
+        {
+            let mut server_vault = state.vault.lock().await;
+            server_vault.session = Some(server_vault.vault.unlock(b"test-password").unwrap());
+            server_vault.last_activity = Some(Instant::now());
+        }
+        let app = build_app(state);
+        for (algorithm, purpose) in [
+            ("mlkem512", "key_agreement"),
+            ("mldsa44", "sign"),
+            ("mldsa87", "sign"),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/v1/keys")
+                        .header(
+                            "authorization",
+                            "Bearer test-token-with-at-least-32-bytes-long",
+                        )
+                        .header("content-type", "application/json")
+                        .body(Body::from(format!(
+                            r#"{{"algorithm":"{algorithm}","purpose":"{purpose}"}}"#
+                        )))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{algorithm}");
+            let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(json["algorithm"], algorithm);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // --- Hybrid TLS 1.3 integration tests (real sockets, issue #236) ---
+    //
+    // rustls 0.23 does not expose the negotiated key exchange group through
+    // its public connection API, so these tests verify the negotiated group
+    // by parsing the `key_share` extension (group 0x11ec =
+    // X25519MLKEM768) out of the ServerHello captured on the wire. That is
+    // the same ground truth the manual interop step checks with tshark.
+
+    /// Generate a self-signed Ed25519 test certificate for `localhost` and
+    /// write it to `dir` as `cert.pem` / `key.pem` (key with mode 0600).
+    /// Returns the certificate PEM.
+    fn write_tls_test_cert(dir: &std::path::Path) -> String {
+        let key_pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ED25519).unwrap();
+        let params = rcgen::CertificateParams::new(vec!["localhost".to_string()]).unwrap();
+        let cert = params.self_signed(&key_pair).unwrap();
+        let cert_pem = cert.pem();
+        let key_pem = key_pair.serialize_pem();
+        std::fs::write(dir.join("cert.pem"), cert_pem.as_bytes()).unwrap();
+        let mut key_file = std::fs::File::create(dir.join("key.pem")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dir.join("key.pem"), std::fs::Permissions::from_mode(0o600))
+                .unwrap();
+        }
+        use std::io::Write;
+        key_file.write_all(key_pem.as_bytes()).unwrap();
+        cert_pem
+    }
+
+    /// Serve `app` over TLS on a loopback ephemeral port. Returns the
+    /// bound address. The server runs on a spawned task until the test
+    /// runtime shuts down.
+    fn spawn_tls_test_server(app: Router, tls_config: Arc<rustls::ServerConfig>) -> SocketAddr {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum_server::from_tcp_rustls(
+                listener,
+                axum_server::tls_rustls::RustlsConfig::from_config(tls_config),
+            )
+            .unwrap()
+            .serve(app.into_make_service_with_connect_info::<SocketAddr>())
+            .await
+            .unwrap();
+        });
+        addr
+    }
+
+    /// Build a rustls client config trusting `cert_pem`, offering the
+    /// given key exchange groups and protocol versions.
+    fn tls_test_client_config(
+        cert_pem: &str,
+        kx_groups: Vec<&'static dyn rustls::crypto::SupportedKxGroup>,
+        versions: &[&'static rustls::SupportedProtocolVersion],
+    ) -> Arc<rustls::ClientConfig> {
+        use rustls::pki_types::pem::PemObject;
+        let mut roots = rustls::RootCertStore::empty();
+        for cert in rustls::pki_types::CertificateDer::pem_slice_iter(cert_pem.as_bytes()) {
+            roots.add(cert.unwrap()).unwrap();
+        }
+        let provider = Arc::new(rustls::crypto::CryptoProvider {
+            kx_groups,
+            ..rustls::crypto::aws_lc_rs::default_provider()
+        });
+        Arc::new(
+            rustls::ClientConfig::builder_with_provider(provider)
+                .with_protocol_versions(versions)
+                .unwrap()
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+        )
+    }
+
+    /// A `TcpStream` wrapper that records every byte read from the server,
+    /// so the test can parse the ServerHello afterwards.
+    struct CapturingStream {
+        inner: tokio::net::TcpStream,
+        captured: Arc<std::sync::Mutex<Vec<u8>>>,
+    }
+
+    impl tokio::io::AsyncRead for CapturingStream {
+        fn poll_read(
+            mut self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+            buf: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            let filled_before = buf.filled().len();
+            let result = std::pin::Pin::new(&mut self.inner).poll_read(cx, buf);
+            if let std::task::Poll::Ready(Ok(())) = &result {
+                let new_bytes = &buf.filled()[filled_before..];
+                self.captured.lock().unwrap().extend_from_slice(new_bytes);
+            }
+            result
+        }
+    }
+
+    impl tokio::io::AsyncWrite for CapturingStream {
+        fn poll_write(
+            mut self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+            buf: &[u8],
+        ) -> std::task::Poll<std::io::Result<usize>> {
+            std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+        }
+
+        fn poll_flush(
+            mut self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+        }
+
+        fn poll_shutdown(
+            mut self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+        }
+    }
+
+    /// The key exchange group selected by the server, parsed from the
+    /// `key_share` extension of the captured ServerHello. `0x11ec` is
+    /// X25519MLKEM768, `0x001d` is X25519.
+    fn server_hello_key_share_group(bytes: &[u8]) -> Option<u16> {
+        if bytes.len() < 5 || bytes[0] != 0x16 {
+            return None; // not a TLS handshake record
+        }
+        let record_len = u16::from_be_bytes([bytes[3], bytes[4]]) as usize;
+        let record = bytes.get(5..5 + record_len)?;
+        if record.len() < 4 || record[0] != 0x02 {
+            return None; // not a ServerHello
+        }
+        let hs_len =
+            ((record[1] as usize) << 16) | ((record[2] as usize) << 8) | record[3] as usize;
+        let body = record.get(4..4 + hs_len)?;
+        let mut offset = 2 + 32; // version + random
+        let session_id_len = *body.get(offset)? as usize;
+        offset += 1 + session_id_len;
+        offset += 2 + 1; // cipher suite + compression method
+        let ext_len = u16::from_be_bytes([*body.get(offset)?, *body.get(offset + 1)?]) as usize;
+        offset += 2;
+        let ext_end = offset + ext_len;
+        while offset + 4 <= ext_end {
+            let ext_type = u16::from_be_bytes([body[offset], body[offset + 1]]);
+            let len = u16::from_be_bytes([body[offset + 2], body[offset + 3]]) as usize;
+            let data = body.get(offset + 4..offset + 4 + len)?;
+            if ext_type == 0x0033 && data.len() >= 2 {
+                return Some(u16::from_be_bytes([data[0], data[1]]));
+            }
+            offset += 4 + len;
+        }
+        None
+    }
+
+    /// `GET /health` over TLS. Returns `(status, body, selected KX group)`.
+    async fn tls_get(
+        addr: SocketAddr,
+        client_config: Arc<rustls::ClientConfig>,
+    ) -> (u16, String, Option<u16>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let captured = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let stream = CapturingStream {
+            inner: tokio::net::TcpStream::connect(addr).await.unwrap(),
+            captured: captured.clone(),
+        };
+        let server_name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+        let connector = tokio_rustls::TlsConnector::from(client_config);
+        let mut tls = connector.connect(server_name, stream).await.unwrap();
+        tls.write_all(b"GET /health HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut raw = Vec::new();
+        tls.read_to_end(&mut raw).await.unwrap();
+        let text = String::from_utf8_lossy(&raw).into_owned();
+        let status: u16 = text
+            .split_whitespace()
+            .nth(1)
+            .expect("HTTP status line")
+            .parse()
+            .unwrap();
+        let group = server_hello_key_share_group(&captured.lock().unwrap());
+        (status, text, group)
+    }
+
+    fn tls_test_state(dir: &std::path::Path, tls_info: tls::TlsInfo) -> AppState {
+        let vault_path = dir.join("vault.nqx");
+        Vault::create(&vault_path, b"test-password", Some("server-test".into())).unwrap();
+        let mut state = test_state(vault_path);
+        state.tls_info = tls_info;
+        state
+    }
+
+    #[tokio::test]
+    async fn tls_hybrid_handshake_negotiates_x25519mlkem768() {
+        let dir = std::env::temp_dir().join(format!("nexusq-server-tls-it-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cert_pem = write_tls_test_cert(&dir);
+        let (server_config, info) =
+            tls::load_tls_config(&dir.join("cert.pem"), &dir.join("key.pem")).unwrap();
+        let app = build_app(tls_test_state(&dir, info.clone()));
+        let addr = spawn_tls_test_server(app, server_config);
+
+        let client_config = tls_test_client_config(
+            &cert_pem,
+            tls::hybrid_kx_groups(),
+            &[&rustls::version::TLS13],
+        );
+        let (status, body, group) = tls_get(addr, client_config).await;
+        assert_eq!(status, 200);
+        assert_eq!(group, Some(0x11ec), "expected X25519MLKEM768 (0x11ec)");
+        let health_json = body.split("\r\n\r\n").nth(1).unwrap();
+        let health: serde_json::Value = serde_json::from_str(health_json).unwrap();
+        assert_eq!(health["status"], "ok");
+        assert_eq!(health["tls"]["enabled"], true);
+        assert_eq!(health["tls"]["version"], "tls1.3");
+        assert_eq!(health["tls"]["kx_groups"][0], "X25519MLKEM768");
+        assert_eq!(
+            health["tls"]["cert_sha256"],
+            info.cert_sha256.as_deref().unwrap()
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn tls_classical_only_client_still_connects() {
+        let dir = std::env::temp_dir().join(format!(
+            "nexusq-server-tls-classical-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cert_pem = write_tls_test_cert(&dir);
+        let (server_config, info) =
+            tls::load_tls_config(&dir.join("cert.pem"), &dir.join("key.pem")).unwrap();
+        let app = build_app(tls_test_state(&dir, info));
+        let addr = spawn_tls_test_server(app, server_config);
+
+        let client_config = tls_test_client_config(
+            &cert_pem,
+            vec![rustls::crypto::aws_lc_rs::kx_group::X25519],
+            &[&rustls::version::TLS13],
+        );
+        let (status, _, group) = tls_get(addr, client_config).await;
+        assert_eq!(status, 200);
+        assert_eq!(group, Some(0x001d), "expected plain X25519 (0x001d)");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn tls12_client_is_refused() {
+        let dir = std::env::temp_dir().join(format!("nexusq-server-tls12-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cert_pem = write_tls_test_cert(&dir);
+        let (server_config, info) =
+            tls::load_tls_config(&dir.join("cert.pem"), &dir.join("key.pem")).unwrap();
+        let app = build_app(tls_test_state(&dir, info));
+        let addr = spawn_tls_test_server(app, server_config);
+
+        let client_config = tls_test_client_config(
+            &cert_pem,
+            tls::hybrid_kx_groups(),
+            &[&rustls::version::TLS12],
+        );
+        let stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let server_name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+        let connector = tokio_rustls::TlsConnector::from(client_config);
+        assert!(
+            connector.connect(server_name, stream).await.is_err(),
+            "TLS 1.2-only client must fail the handshake"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn plaintext_to_tls_port_fails() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir =
+            std::env::temp_dir().join(format!("nexusq-server-tls-plain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cert_pem = write_tls_test_cert(&dir);
+        let (server_config, info) =
+            tls::load_tls_config(&dir.join("cert.pem"), &dir.join("key.pem")).unwrap();
+        let app = build_app(tls_test_state(&dir, info));
+        let addr = spawn_tls_test_server(app, server_config);
+
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream
+            .write_all(b"GET /health HTTP/1.1\r\nhost: localhost\r\n\r\n")
+            .await
+            .unwrap();
+        let mut raw = Vec::new();
+        let _ = stream.read_to_end(&mut raw).await;
+        let text = String::from_utf8_lossy(&raw);
+        assert!(
+            !text.starts_with("HTTP/"),
+            "plaintext request must not get an HTTP response, got: {text}"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

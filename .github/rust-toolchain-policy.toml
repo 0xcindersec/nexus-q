@@ -1,0 +1,18 @@
+# NEXUS-Q Rust toolchain policy. See docs/TOOLCHAIN_POLICY.md.
+# This file is the machine-readable source of truth checked in CI.
+# Changing any value here is a deliberate toolchain-policy decision,
+# never an automatic Dependabot update.
+
+msrv = "1.88"
+standalone_msrv = "1.85"
+standalone_crates = ["nexusq-ml-kem", "nexusq-ml-dsa"]
+builder_rust = "1.100.1"
+builder_image = "rust:1.100.1-bookworm"
+builder_image_digest = "sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85"
+builder_image_amd64_digest = "sha256:544d4010f765adba2f996d292a7c7e17ba6e980e9e55752568d861fa292bd601"
+builder_image_arm64_digest = "sha256:6757e19ce30d85d3a0bcbdcbdd629812e31e1ccc6e19a996e04a30777df51a8a"
+rust_toolchain_action = "dtolnay/rust-toolchain"
+rust_toolchain_action_sha = "d915a31d3cb64096b97269d1c7dd6373c82e7d31"
+review_cadence = "quarterly-and-before-release"
+official_producer_workflows = ["publish-image.yml", "sdk-runtime.yml", "release.yml"]
+historical_workflow_exemptions = ["v4-release.yml"]

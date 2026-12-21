@@ -55,3 +55,20 @@ Accept a narrowly scoped exception while `rsa` is reachable only through `cms`, 
 ## Release evidence
 
 For each candidate, record exact commit, full `cargo tree -i rsa --locked`, `cargo audit`, `cargo deny check`, and CI/KAT results. This ADR is not an external audit opinion, certification, or guarantee against timing leakage.
+
+
+## Reassessment 2026-12-16: exception removed
+
+Owner: `lecodev-26`. The exception reached its expiry on 2026-12-16 and was
+reassessed instead of being renewed. RustSec now lists `rsa >= 0.10.0` as
+patched for RUSTSEC-2023-0071, and `cms 0.3.0-rc.2` requires `rsa ^0.10`
+(the previously locked `cms 0.3.0-rc.0` required the affected
+`rsa 0.10.0-rc.19`). `nexusq-enrollment` and `nexusq-tsa` were therefore
+updated to `cms 0.3.0-rc.2`, and `Cargo.lock` now resolves `rsa 0.10.0`.
+The source-path assessment above was rechecked: still no direct `rsa` use,
+and `cms` is used only for `ContentInfo` parsing and ML-DSA `SignedData`
+construction, not RSA private-key decryption. With the patched release in
+the graph, the exception was removed from `.cargo/audit.toml`,
+`.cargo/audit-exceptions.toml`, and `deny.toml` rather than extended.
+`cms` remains a pre-release dependency; that risk and the reassessment
+triggers above still apply.

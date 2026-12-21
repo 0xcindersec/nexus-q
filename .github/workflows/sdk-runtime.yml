@@ -1,10 +1,14 @@
-name: SDK RustCrypto runtime artifacts
+name: SDK native runtime artifacts
 
 on:
-  pull_request:
-    branches: [main]
-  workflow_call:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      checkout_ref:
+        description: Exact commit to build (release publication pins the validated tag commit)
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -16,7 +20,7 @@ jobs:
     outputs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Classify changed paths (fail closed to full CI)
@@ -60,7 +64,7 @@ jobs:
   build-runtime:
     needs: detect-changes
     if: needs.detect-changes.outputs.docs_only != 'true'
-    name: Build ${{ matrix.target }} RustCrypto SDK runtime
+    name: Build ${{ matrix.target }} native SDK runtime
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -74,7 +78,7 @@ jobs:
             target: aarch64-unknown-linux-gnu
             features: default
             library: libnexusq.so
-          - runner: macos-14
+          - runner: macos-15
             target: aarch64-apple-darwin
             features: default
             library: libnexusq.dylib
@@ -83,9 +87,12 @@ jobs:
             features: default
             library: nexusq.dll
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.checkout_ref || github.ref }}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, toolchain input pins compiler
+        with:
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
       - name: Build and test C ABI runtime
         run: |
@@ -104,7 +111,7 @@ jobs:
           runtime.nexusq_backend_is_experimental.restype = ctypes.c_uint8
           name = runtime.nexusq_backend_name().decode("ascii")
           experimental = runtime.nexusq_backend_is_experimental()
-          assert name == "rustcrypto", name
+          assert name == "native", name
           assert experimental == 0, experimental
           print({"pqc_backend": name, "experimental": experimental, "library": str(library)})
           PY
@@ -116,18 +123,22 @@ jobs:
           cp "target/release/${{ matrix.library }}" native-runtime/lib/
           cp crates/nexusq-c/include/nexusq.h native-runtime/include/
           python3 - <<'PY'
-          import hashlib, json, re
+          import hashlib, json, os, re, subprocess
           from pathlib import Path
           cargo = Path("Cargo.toml").read_text()
           version = re.search(r'(?m)^version = "([^"]+)"', cargo).group(1)
           manifest = {
+              "builder_rust": "1.100.1",
+              "rustc_verbose": subprocess.check_output(["rustc","-Vv"],text=True),
+              "cargo_lock_sha256": hashlib.sha256(Path("Cargo.lock").read_bytes()).hexdigest(),
+              "commit": os.environ.get("GITHUB_SHA",""),
               "schema": "nexusq-sdk-runtime-v1",
               "version": version,
               "target": "${{ matrix.target }}",
               "library": "lib/${{ matrix.library }}",
               "header": "include/nexusq.h",
-              "provider": "rustcrypto",
-              "default_provider": "rustcrypto",
+              "provider": "native",
+              "default_provider": "native",
               "experimental": False,
               "feature": "default",
               "automatic_runtime_download": True,
@@ -141,7 +152,7 @@ jobs:
               lines.append(f"{digest}  {file.relative_to('native-runtime')}")
           Path("native-runtime/SHA256SUMS").write_text("\n".join(lines) + "\n")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nexusq-sdk-runtime-${{ matrix.target }}
           path: native-runtime/

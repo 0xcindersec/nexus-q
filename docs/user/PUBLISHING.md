@@ -1,56 +1,21 @@
-# Manual SDK publication from Termux
+# Publishing
 
-Run `./publicar.sh` from the repository root. The script is deliberately fail-fast: it validates credentials and Maven signing prerequisites before publishing anything, logs to `.publish-dist/`, skips known existing npm/RubyGems/pub.dev versions, and leaves NuGet to its OIDC workflow.
+## Supported release scope
 
-## Local credentials
+Rust is the sole actively maintained and routinely published ecosystem. Rust crates, CLI/server release archives and versioned C ABI runtime artifacts are prepared through the repository's GitHub Actions release workflows. Registry publication is always an explicit operation tied to an already-created, verified release tag.
 
-Create `~/.config/nexusq/publish.env` with mode 600. Copy the variable names from `.github/scripts/publish.env.example`; fill in values locally, never commit the populated file.
+Use `.github/workflows/publish-packages.yml` with its explicit confirmation input to publish the Rust crates to crates.io. The workflow verifies the annotated tag and GitHub release manifest before publishing. The `v4-release.yml` workflow handles release evidence and requires a separate explicit authorization to create a GitHub Release. Review each workflow's current inputs and safeguards before dispatching it.
 
-- `CRATES_IO_TOKEN`: crates.io publishing token.
-- `PYPI_TOKEN`: PyPI API token.
-- `NPM_TOKEN`: npm package publishing token.
-- `RUBYGEMS_API_KEY`: RubyGems API key.
-- `PACKAGIST_USERNAME` and `PACKAGIST_API_TOKEN`: Packagist account and API token.
-- Dart uses the existing `dart pub token` login.
+## Historical bindings
 
-## Maven Central
+Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift and Dart packages are in maintenance mode. Python is not: it was reactivated on 2026-12-18 as an active product in development, and its PyPI publication follows the ownership and gates in [NEXUS-Q for Python](../python/README.md) (trusted publishing and attestations are a later phase; nothing is published by the governance decision itself). Their existing registry versions remain available; they are not published as part of routine releases. A future one-off publication requires an explicit project decision and a dedicated review of that ecosystem's build, provenance, credentials and compatibility.
 
-The values in `~/.m2/settings.xml` must be a **Sonatype Central Portal user-token pair**, not necessarily the website login password. Configure a server with id `central` matching the POMs' `publishingServerId`:
+The former multi-registry `publicar.sh` release script has been retired. It required credentials and tooling for ecosystems that are no longer in the supported release scope. Do not use old copies of that script or manually repeat its multi-registry sequence.
 
-```xml
-<settings>
-  <servers>
-    <server>
-      <id>central</id>
-      <username>YOUR_CENTRAL_PORTAL_TOKEN_USERNAME</username>
-      <password>YOUR_CENTRAL_PORTAL_TOKEN_PASSWORD</password>
-    </server>
-  </servers>
-</settings>
-```
+## Security and provenance boundaries
 
-Maven Central also requires signed artifacts. Import a GPG private key locally and publish its public key to a public keyserver before running the script. Do not put the private key or passphrase in this repository.
-
-## Python distribution
-
-On Termux the script builds and publishes the Python source distribution (sdist). It does not pretend that an Android build is a Linux/macOS/Windows wheel; those platform-specific wheels must be built on their matching platforms if they are required for a release.
-
-## NuGet
-
-NuGet is intentionally excluded from local credentials and local publishing. The script triggers `.github/workflows/publish-nuget.yml`, which obtains its API key through GitHub Actions OIDC.
-
-## v4.1.2 release identity and single-run guard
-
-For v4.1.2, `./publicar.sh` fails closed unless the working tree is clean (including untracked files), the local `v4.1.2` tag is annotated, `HEAD` equals the peeled tag commit, and the root Cargo version is exactly `4.1.2`. A lock directory prevents concurrent publishing runs. The script does not create, move, or delete tags. Run it only from the exact release-tag checkout; do not run it from `main`, a moving branch, or an untagged candidate. A stale lock must be investigated before removal; never run two publish processes concurrently.
-
-## PyPI and npm provenance limitation
-
-PyPI and npm do not receive trusted build provenance from this script when packages are published from outside GitHub Actions. Those artifacts are built and uploaded manually, so GitHub Actions attestations do not establish their build provenance. Do not describe those registry artifacts as attested unless a future CI-based publishing flow emits and verifies the relevant provenance. The Go module keeps its independent `v0.x` version line; only its downloaded native runtime is pinned to `4.1.2`.
-
-## Release evidence and claims
-
-The public status is **Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending.** Keep the GitHub release manifest, SBOM, provenance record, `SHA256SUMS`, and CI results with the release. Checksums establish byte integrity relative to the published checksum file, not publisher identity by themselves. Independent external audit remains pending; no FIPS validation or production-readiness claim is made.
-
-## Go runtime pin status
-
-Verified on 2026-10-28: the Go module is available as `v0.1.0`; its `4.1.2` runtime pin matches the public `release-manifest.json`, `NATIVE-RUNTIME-SHA256SUMS`, and the release `SHA256SUMS`. All 12 manifest assets were downloaded and their byte sizes and SHA-256 digests matched. The Go module retains independent `v0.x` versioning; do not change its module version to `4.1.2`.
+- Never commit registry credentials, signing keys or release tokens.
+- Do not publish from an unreviewed working tree or an unverified tag.
+- A successful CI run is evidence only for the checks actually executed on that revision.
+- Registry availability is not proof of build provenance, feature parity, independent audit, certification or production readiness.
+- NuGet's historical OIDC workflow remains manual and is not part of routine releases.

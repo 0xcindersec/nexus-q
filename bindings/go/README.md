@@ -1,6 +1,9 @@
 # NEXUS-Q Go SDK
 
-The Go SDK calls the stable `libnexusq` C ABI through a pure-Go dynamic loader. On first use it downloads the version-matched runtime, verifies its SHA-256 checksum, checks that the loaded provider is the default RustCrypto backend, and caches the runtime under the operating system's user cache directory.
+
+> **Maintenance mode — historical binding.** This package is retained for reference and possible future redevelopment. It is not part of the actively maintained NEXUS-Q product surface, may expose only a limited subset of the Rust engine, and is not recommended for new production deployments. No routine feature work, compatibility guarantee or registry release is planned. Existing published packages remain available. The supported implementation is Rust; use the C ABI for native interoperability.
+
+The Go SDK calls the stable `libnexusq` C ABI through a pure-Go dynamic loader. On first use it downloads the version-matched runtime, verifies its SHA-256 checksum, checks that the loaded provider is a supported non-experimental backend (`native` by default, `rustcrypto` for fallback builds), and caches the runtime under the operating system's user cache directory.
 
 ## Requirements
 

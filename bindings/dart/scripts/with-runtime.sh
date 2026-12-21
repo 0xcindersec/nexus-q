@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Download and verify the version-matched default RustCrypto runtime, then run
+# Download and verify the version-matched SDK runtime (native by default;
+# rustcrypto for fallback builds), then run
 # a Dart command with NEXUSQ_LIBRARY set for this process.
 set -euo pipefail
 VERSION="4.1.2"
@@ -33,7 +34,7 @@ sha256_file() {
 verify_runtime() {
   [[ -f "$RUNTIME_DIR/runtime.json" && -f "$RUNTIME_DIR/SHA256SUMS" && -f "$RUNTIME_DIR/lib/$LIB" ]] || return 1
   grep -Fq "\"target\": \"$TARGET\"" "$RUNTIME_DIR/runtime.json" || return 1
-  grep -Fq '"provider": "rustcrypto"' "$RUNTIME_DIR/runtime.json" || return 1
+  grep -Eq '"provider": "(native|rustcrypto)"' "$RUNTIME_DIR/runtime.json" || return 1
   grep -Fq '"experimental": false' "$RUNTIME_DIR/runtime.json" || return 1
   (cd "$RUNTIME_DIR" && if command -v sha256sum >/dev/null 2>&1; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi) >/dev/null
 }
@@ -51,7 +52,7 @@ if ! verify_runtime; then
   NEW_DIR="$TEMP/nexusq-sdk-runtime-$TARGET"
   [[ -d "$NEW_DIR" ]] || { echo "Runtime archive has an unexpected layout" >&2; exit 1; }
   grep -Fq "\"target\": \"$TARGET\"" "$NEW_DIR/runtime.json" || { echo "Runtime target metadata mismatch" >&2; exit 1; }
-  grep -Fq '"provider": "rustcrypto"' "$NEW_DIR/runtime.json" || { echo "Runtime is not the default RustCrypto provider" >&2; exit 1; }
+  grep -Eq '"provider": "(native|rustcrypto)"' "$NEW_DIR/runtime.json" || { echo "Runtime provider is not native (default) or rustcrypto (fallback)" >&2; exit 1; }
   grep -Fq '"experimental": false' "$NEW_DIR/runtime.json" || { echo "Refusing an experimental runtime" >&2; exit 1; }
   (cd "$NEW_DIR" && if command -v sha256sum >/dev/null 2>&1; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi)
   rm -rf "$RUNTIME_DIR"

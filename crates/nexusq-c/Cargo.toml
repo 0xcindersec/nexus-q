@@ -6,6 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/nexusq-c"
+readme = "README.md"
+keywords = ["post-quantum", "cryptography", "ffi", "c-abi", "pqc"]
+categories = ["cryptography", "api-bindings"]
 repository.workspace = true
 
 [lib]
@@ -14,12 +19,12 @@ crate-type = ["cdylib", "staticlib"]
 doc = false
 
 [features]
-default = []
+default = ["native-backend"]
 native-backend = ["nexusq-core/native-backend"]
 native-backend-portable = ["nexusq-core/native-backend-portable"]
 
 [dependencies]
-nexusq-core = { workspace = true }
+nexusq-core = { path = "../nexusq-core", version = "4.2.0", default-features = false }
 
 [dev-dependencies]
 tempfile = { workspace = true }

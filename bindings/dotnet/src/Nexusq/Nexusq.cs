@@ -65,7 +65,7 @@ public static partial class Nexusq
     public static BackendInfo CryptoBackendInfo()
     {
         string name = PtrToString(backend_name_ptr());
-        return new BackendInfo(name, backend_experimental() != 0, name == "native-experimental");
+        return new BackendInfo(name, backend_experimental() != 0, name == "native");
     }
 
     public sealed record BackendInfo(string Name, bool Experimental, bool NativeAvailable);
@@ -79,7 +79,7 @@ public static partial class Nexusq
 
     /// <summary>A NEXUS-Q vault created on disk.</summary>
     /// <param name="path">Path of the vault file on disk.</param>
-    /// <param name="formatVersion">Format version byte of the vault (currently 1).</param>
+    /// <param name="formatVersion">Format version byte of the vault (currently 2).</param>
     public sealed record Vault(string Path, int FormatVersion)
     {
         /// <summary>

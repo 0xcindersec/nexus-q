@@ -21,7 +21,7 @@ int main(void) {
     const char *backend = nexusq_backend_name();
     int experimental = nexusq_backend_is_experimental();
     if (backend == NULL || backend[0] == '\0' ||
-        experimental != (strcmp(backend, "native-experimental") == 0)) {
+        experimental != 0) {
         fprintf(stderr, "invalid PQC backend metadata\n");
         return 1;
     }
@@ -49,7 +49,7 @@ int main(void) {
     printf("vault created at %s\n", path);
 
     int version = nexusq_vault_format_version(path);
-    if (version < 0) {
+    if (version != 2) {
         fprintf(stderr, "format check failed: %s\n", nexusq_last_error_message());
         remove(path);
         return 1;

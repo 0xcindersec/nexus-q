@@ -2,6 +2,8 @@
 //!
 //! Two constructions are exposed:
 //!
+//! - [`ml_kem_512`] — plain ML-KEM-512 (FIPS 203), RustCrypto even under
+//!   the experimental native backend (which only integrates 768/1024).
 //! - [`ml_kem_768`] — plain ML-KEM-768 (FIPS 203).
 //! - [`hybrid`] — ML-KEM-768 combined with X25519 using the X-Wing construction. This is the
 //!   default for NEXUS-Q, per `docs/CRYPTOGRAPHY.md` §4.5 and §5.3.
@@ -16,12 +18,11 @@ use ml_kem::ExpandedKeyEncoding as _;
 use ml_kem::FromSeed as _;
 #[cfg(not(feature = "native-backend"))]
 use ml_kem::kem::Kem;
-#[cfg(not(feature = "native-backend"))]
 use ml_kem::kem::{Decapsulate as _, Encapsulate as _};
 use ml_kem::{DecapsulationKey768, EncapsulationKey768, KeyExport, MlKem768};
 use sha3::digest::{ExtendableOutput, Update, XofReader};
 use sha3::{Digest, Sha3_256, Shake256};
-use x25519_dalek::{EphemeralSecret, PublicKey as X25519Public, StaticSecret};
+use x25519_dalek::{PublicKey as X25519Public, StaticSecret};
 use zeroize::Zeroizing;
 
 /// Length in bytes of a shared secret produced by either KEM.
@@ -65,6 +66,68 @@ pub enum KemError {
     /// Key generation failed in the selected cryptographic backend.
     #[error("KEM key generation failed")]
     KeyGenerationFailed,
+}
+
+/// Plain ML-KEM-512 (FIPS 203). This is **not** hybrid and has no X25519
+/// component; prefer [`hybrid`] where hybrid protection is required.
+pub mod ml_kem_512 {
+    use super::*;
+
+    /// Length in bytes of an ML-KEM-512 encapsulation key (public).
+    pub const PUBLIC_KEY_LEN: usize = 800;
+    /// Length in bytes of the canonical 64-byte decapsulation seed.
+    pub const SECRET_KEY_LEN: usize = 64;
+    /// Length in bytes of an ML-KEM-512 ciphertext.
+    pub const CIPHERTEXT_LEN: usize = 768;
+
+    /// Generates a fresh plain ML-KEM-512 key pair as
+    /// `(secret seed, public key)`.
+    pub fn try_generate() -> Result<(Zeroizing<Vec<u8>>, Vec<u8>), KemError> {
+        let mut seed = Zeroizing::new([0u8; SECRET_KEY_LEN]);
+        getrandom::fill(seed.as_mut()).map_err(|_| KemError::Randomness)?;
+        let public = public_key_from_secret_seed(seed.as_slice())?;
+        Ok((Zeroizing::new(seed.to_vec()), public))
+    }
+
+    /// Reconstructs the public key from the canonical secret seed.
+    pub fn public_key_from_secret_seed(seed: &[u8]) -> Result<Vec<u8>, KemError> {
+        // Owned seed copy in `Zeroizing`, not a plain array (#83, M5).
+        let seed = Zeroizing::new(
+            <[u8; SECRET_KEY_LEN]>::try_from(seed).map_err(|_| KemError::InvalidSecretKey)?,
+        );
+        let secret = ml_kem::ml_kem_512::DecapsulationKey::from_seed((*seed).into());
+        Ok(secret.encapsulation_key().to_bytes().to_vec())
+    }
+
+    /// Encapsulates a shared secret to a serialized public key.
+    pub fn encapsulate(
+        public_key: &[u8],
+    ) -> Result<(Vec<u8>, Zeroizing<[u8; SHARED_SECRET_LEN]>), KemError> {
+        let arr: [u8; PUBLIC_KEY_LEN] = public_key
+            .try_into()
+            .map_err(|_| KemError::InvalidPublicKey)?;
+        let key_arr: ml_kem::Key<ml_kem::ml_kem_512::EncapsulationKey> = arr.into();
+        let public = ml_kem::ml_kem_512::EncapsulationKey::new(&key_arr)
+            .map_err(|_| KemError::InvalidPublicKey)?;
+        let (ct, ss) = public.encapsulate();
+        Ok((ct.as_slice().to_vec(), Zeroizing::new(ss.into())))
+    }
+
+    /// Decapsulates with the canonical secret seed.
+    pub fn decapsulate(
+        seed: &[u8],
+        ciphertext: &[u8],
+    ) -> Result<Zeroizing<[u8; SHARED_SECRET_LEN]>, KemError> {
+        let seed = Zeroizing::new(
+            <[u8; SECRET_KEY_LEN]>::try_from(seed).map_err(|_| KemError::InvalidSecretKey)?,
+        );
+        let arr: [u8; CIPHERTEXT_LEN] = ciphertext
+            .try_into()
+            .map_err(|_| KemError::InvalidCiphertext)?;
+        let secret = ml_kem::ml_kem_512::DecapsulationKey::from_seed((*seed).into());
+        let ct: ml_kem::ml_kem_512::Ciphertext = arr.into();
+        Ok(Zeroizing::new(secret.decapsulate(&ct).into()))
+    }
 }
 
 // =============================================================================
@@ -114,12 +177,17 @@ pub mod ml_kem_768 {
             // backend emits the exact FIPS expanded-key length for ML-KEM-768.
             let (native_secret, _native_public) = nexusq_native_backend::mlkem768::generate()
                 .map_err(|_| KemError::KeyGenerationFailed)?;
+            // The expanded encoding is full secret-key material: keep the
+            // bridge copy in `Zeroizing` so it is wiped on drop instead of
+            // being freed as a plain 2400-byte array (#83, A3).
             #[allow(deprecated)]
-            let expanded: ml_kem::ml_kem_768::ExpandedDecapsulationKey = native_secret
-                .as_bytes()
-                .as_slice()
-                .try_into()
-                .expect("native ML-KEM-768 expanded key has the specified length");
+            let expanded: Zeroizing<ml_kem::ml_kem_768::ExpandedDecapsulationKey> = Zeroizing::new(
+                native_secret
+                    .as_bytes()
+                    .as_slice()
+                    .try_into()
+                    .expect("native ML-KEM-768 expanded key has the specified length"),
+            );
             // These bytes are generated by our trusted backend in this call, so avoid
             // repeating the external-input modulus/hash validation on generated material.
             let (secret, public) =
@@ -183,6 +251,45 @@ pub mod ml_kem_768 {
         }
     }
 
+    /// Derandomized ML-KEM-768 encapsulation (FIPS 203 `ML-KEM.Encaps_internal`)
+    /// with the 32-byte message `m` supplied by the caller.
+    ///
+    /// Internal building block for the X-Wing hybrid, which takes `m` from its
+    /// encapsulation seed.
+    ///
+    /// # Security
+    ///
+    /// `m` MUST be secret, uniformly random and used for exactly one
+    /// encapsulation. Anyone who learns `m` can recompute the shared secret
+    /// from the public key, and reusing `m` with the same key repeats both the
+    /// ciphertext and the shared secret.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KemError::Encapsulate`] if the native backend rejects the
+    /// key or fails.
+    pub(super) fn encapsulate_derand(
+        public: &EncapsulationKey768,
+        m: &[u8; 32],
+    ) -> Result<(Vec<u8>, Zeroizing<[u8; SHARED_SECRET_LEN]>), KemError> {
+        #[cfg(feature = "native-backend")]
+        {
+            let encoded = public.to_bytes();
+            let native_public =
+                nexusq_native_backend::mlkem768::EncapsulationKey::from_bytes(encoded.as_slice())
+                    .map_err(|_| KemError::Encapsulate)?;
+            let (ct, ss) = native_public
+                .encapsulate_derand(m)
+                .map_err(|_| KemError::Encapsulate)?;
+            Ok((ct.0.to_vec(), Zeroizing::new(*ss.as_bytes())))
+        }
+        #[cfg(not(feature = "native-backend"))]
+        {
+            let (ct, ss) = public.encapsulate_deterministic(&(*m).into());
+            Ok((ct.as_slice().to_vec(), Zeroizing::new(ss.into())))
+        }
+    }
+
     /// Decapsulates `ciphertext` with `secret`.
     ///
     /// # Errors
@@ -203,19 +310,14 @@ pub mod ml_kem_768 {
             // Use the already-expanded FIPS key material rather than re-running
             // KeyGen_internal on every decapsulation. The RustCrypto key owns a
             // valid expanded representation derived from the same seed.
+            // Wrap the expanded encoding directly: previously the plain
+            // 2400-byte array was copied into a second `Zeroizing` buffer
+            // and the plain original was freed unwiped on every native
+            // decapsulation (#83, A3).
             #[allow(deprecated)]
-            let encoded_secret = secret.to_expanded_bytes();
-            // The RustCrypto `ExpandedDecapsulationKey` type guarantees the
-            // 2400-byte expanded encoding for ML-KEM-768, so this conversion
-            // cannot fail.
-            let native_bytes: Zeroizing<[u8; 2400]> = Zeroizing::new(
-                encoded_secret
-                    .as_slice()
-                    .try_into()
-                    .expect("ML-KEM-768 expanded secret key is 2400 bytes"),
-            );
+            let encoded_secret = Zeroizing::new(secret.to_expanded_bytes());
             let native_secret = nexusq_native_backend::mlkem768::DecapsulationKey::from_bytes(
-                native_bytes.as_slice(),
+                encoded_secret.as_slice(),
             )
             .map_err(|_| KemError::Decapsulate)?;
             let native_ct = nexusq_native_backend::mlkem768::Ciphertext(arr);
@@ -283,7 +385,10 @@ pub mod hybrid {
             Zeroizing::new(expanded[..64].try_into().expect("64-byte slice"));
         let x_seed: Zeroizing<[u8; 32]> =
             Zeroizing::new(expanded[64..].try_into().expect("32-byte slice"));
-        let (ml_kem_secret, ml_kem_public) = MlKem768::from_seed(&(*ml_seed).into());
+        // Bind the seed conversion in `Zeroizing` instead of passing a
+        // plain temporary `Seed` that would be freed unwiped (#83, M5).
+        let ml_seed = Zeroizing::new(ml_kem::Seed::from(*ml_seed));
+        let (ml_kem_secret, ml_kem_public) = MlKem768::from_seed(&ml_seed);
         let x25519_secret = StaticSecret::from(*x_seed);
 
         KeyPair {
@@ -298,8 +403,9 @@ pub mod hybrid {
         if bytes.len() != SECRET_KEY_LEN {
             return Err(KemError::InvalidSecretKey);
         }
-        let seed: [u8; SECRET_KEY_LEN] =
-            bytes.try_into().map_err(|_| KemError::InvalidSecretKey)?;
+        let seed = Zeroizing::new(
+            <[u8; SECRET_KEY_LEN]>::try_from(bytes).map_err(|_| KemError::InvalidSecretKey)?,
+        );
         Ok(expand_seed(&seed))
     }
 
@@ -339,9 +445,37 @@ pub mod hybrid {
     ///
     /// # Errors
     ///
-    /// Returns [`KemError::InvalidPublicKey`] if the length is wrong.
+    /// Returns [`KemError::InvalidPublicKey`] if the length is wrong, and
+    /// [`KemError::Randomness`] if the operating system cannot provide the
+    /// encapsulation seed.
     pub fn encapsulate(
         public_key: &[u8],
+    ) -> Result<(Vec<u8>, Zeroizing<[u8; SHARED_SECRET_LEN]>), KemError> {
+        encapsulate_with_rng(public_key, |eseed| {
+            getrandom::fill(eseed).map_err(|_| KemError::Randomness)
+        })
+    }
+
+    /// Length in bytes of the X-Wing encapsulation seed (`eseed`).
+    const ENCAPSULATION_SEED_LEN: usize = 64;
+
+    /// X-Wing `EncapsulateDerand` (draft-connolly-cfrg-xwing-kem-11, section 5.4)
+    /// with the 64-byte encapsulation seed written by `fill`.
+    ///
+    /// `eseed[0..32]` is the ML-KEM-768 encapsulation randomness and
+    /// `eseed[32..64]` is the X25519 ephemeral secret. Production code reaches
+    /// this only through [`encapsulate`], which fills the seed from the OS
+    /// CSPRNG; tests inject the official test-vector seeds.
+    ///
+    /// # Security
+    ///
+    /// `fill` MUST write fresh, uniformly random bytes and a seed MUST never
+    /// be reused. A known `eseed` lets anyone recompute the shared secret, and
+    /// a repeated one repeats the ciphertext and the shared secret. Fixed seeds
+    /// are only acceptable in tests.
+    pub(super) fn encapsulate_with_rng(
+        public_key: &[u8],
+        fill: impl FnOnce(&mut [u8]) -> Result<(), KemError>,
     ) -> Result<(Vec<u8>, Zeroizing<[u8; SHARED_SECRET_LEN]>), KemError> {
         if public_key.len() != PUBLIC_KEY_LEN {
             return Err(KemError::InvalidPublicKey);
@@ -349,14 +483,20 @@ pub mod hybrid {
         let (ml_pk_bytes, x_pk_bytes) = public_key.split_at(ml_kem_768::PUBLIC_KEY_LEN);
 
         let ml_pk = ml_kem_768::public_key_from_bytes(ml_pk_bytes)?;
-        let (ml_ct, ml_ss) = ml_kem_768::encapsulate(&ml_pk);
 
         let x_pk_arr: [u8; 32] = x_pk_bytes
             .try_into()
             .map_err(|_| KemError::InvalidPublicKey)?;
         let x_pk = X25519Public::from(x_pk_arr);
 
-        let eph = EphemeralSecret::random();
+        let mut eseed = Zeroizing::new([0u8; ENCAPSULATION_SEED_LEN]);
+        fill(eseed.as_mut())?;
+        let ml_m: &[u8; 32] = eseed[..32].try_into().expect("32-byte slice");
+        let x_ek: &[u8; 32] = eseed[32..].try_into().expect("32-byte slice");
+
+        let (ml_ct, ml_ss) = ml_kem_768::encapsulate_derand(&ml_pk, ml_m)?;
+
+        let eph = StaticSecret::from(*x_ek);
         let eph_pub = X25519Public::from(&eph);
         let x_ss = eph.diffie_hellman(&x_pk);
 
@@ -419,7 +559,9 @@ pub mod hybrid {
         input.extend_from_slice(pk_x);
         input.extend_from_slice(XWING_LABEL);
 
-        let digest = Sha3_256::digest(&input);
+        // The combiner digest is the shared secret itself; do not leave a
+        // plain copy behind (#83, M5).
+        let digest = Zeroizing::new(Sha3_256::digest(&input));
         let mut out = Zeroizing::new([0u8; SHARED_SECRET_LEN]);
         out.copy_from_slice(&digest);
         Ok(out)
@@ -429,6 +571,111 @@ pub mod hybrid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Official X-Wing test vectors: draft-connolly-cfrg-xwing-kem-11,
+    /// Appendix C. Byte-for-byte copy of `spec/test-vectors.json` from the
+    /// specification repository at commit 984c2f7; see
+    /// `testdata/xwing/README.md` for provenance and the SHA-256.
+    const XWING_DRAFT_11_VECTORS: &str =
+        include_str!("../../testdata/xwing/draft-connolly-cfrg-xwing-kem-11.json");
+
+    #[derive(serde::Deserialize)]
+    struct XWingVectorHex {
+        seed: String,
+        sk: String,
+        pk: String,
+        eseed: String,
+        ct: String,
+        ss: String,
+    }
+
+    struct XWingVector {
+        seed: Vec<u8>,
+        sk: Vec<u8>,
+        pk: Vec<u8>,
+        eseed: Vec<u8>,
+        ct: Vec<u8>,
+        ss: Vec<u8>,
+    }
+
+    fn xwing_vectors() -> Vec<XWingVector> {
+        let raw: Vec<XWingVectorHex> =
+            serde_json::from_str(XWING_DRAFT_11_VECTORS).expect("valid X-Wing vector JSON");
+        raw.into_iter()
+            .map(|v| XWingVector {
+                seed: hex::decode(v.seed).expect("hex seed"),
+                sk: hex::decode(v.sk).expect("hex sk"),
+                pk: hex::decode(v.pk).expect("hex pk"),
+                eseed: hex::decode(v.eseed).expect("hex eseed"),
+                ct: hex::decode(v.ct).expect("hex ct"),
+                ss: hex::decode(v.ss).expect("hex ss"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn xwing_official_vectors_are_present() {
+        let vectors = xwing_vectors();
+        assert_eq!(vectors.len(), 3, "draft-11 ships three vectors");
+        for v in &vectors {
+            assert_eq!(v.seed.len(), hybrid::SECRET_KEY_LEN);
+            assert_eq!(v.sk.len(), hybrid::SECRET_KEY_LEN);
+            assert_eq!(v.pk.len(), hybrid::PUBLIC_KEY_LEN);
+            assert_eq!(v.eseed.len(), 64);
+            assert_eq!(v.ct.len(), hybrid::CIPHERTEXT_LEN);
+            assert_eq!(v.ss.len(), SHARED_SECRET_LEN);
+        }
+    }
+
+    #[test]
+    fn xwing_official_vectors_key_generation() {
+        for (i, v) in xwing_vectors().iter().enumerate() {
+            // GenerateKeyPairDerand(seed) through the production key generation path.
+            let pair = hybrid::try_generate_with_rng(|buf| {
+                buf.copy_from_slice(&v.seed);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(*pair.secret_key_bytes(), v.sk, "vector {i}: sk");
+            assert_eq!(pair.public_key_bytes(), v.pk, "vector {i}: pk");
+
+            // Loading the serialized decapsulation key gives the same key pair.
+            let loaded = hybrid::from_secret_key_bytes(&v.sk).unwrap();
+            assert_eq!(loaded.public_key_bytes(), v.pk, "vector {i}: pk from sk");
+        }
+    }
+
+    #[test]
+    fn xwing_official_vectors_encapsulation() {
+        for (i, v) in xwing_vectors().iter().enumerate() {
+            // EncapsulateDerand(pk, eseed) through the production encapsulation path.
+            let (ct, ss) = hybrid::encapsulate_with_rng(&v.pk, |buf| {
+                assert_eq!(buf.len(), v.eseed.len());
+                buf.copy_from_slice(&v.eseed);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(ct, v.ct, "vector {i}: ct");
+            assert_eq!(ss.as_slice(), v.ss.as_slice(), "vector {i}: ss");
+        }
+    }
+
+    #[test]
+    fn xwing_official_vectors_decapsulation() {
+        for (i, v) in xwing_vectors().iter().enumerate() {
+            let pair = hybrid::from_secret_key_bytes(&v.sk).unwrap();
+            let ss = hybrid::decapsulate(&pair, &v.ct).unwrap();
+            assert_eq!(ss.as_slice(), v.ss.as_slice(), "vector {i}: ss");
+        }
+    }
+
+    #[test]
+    fn hybrid_encapsulate_with_rng_propagates_randomness_error() {
+        let pair = hybrid::generate();
+        let result =
+            hybrid::encapsulate_with_rng(&pair.public_key_bytes(), |_| Err(KemError::Randomness));
+        assert!(matches!(result, Err(KemError::Randomness)));
+    }
 
     #[test]
     fn ml_kem_768_roundtrip() {
@@ -457,6 +704,31 @@ mod tests {
         let rust_ct: ml_kem::ml_kem_768::Ciphertext = ct_array.into();
         let rust_decapsulated = secret.decapsulate(&rust_ct);
         assert_eq!(native_ss.as_ref(), rust_decapsulated.as_slice());
+    }
+
+    // Canary (#83, A3): the expanded-key bridge storage type wipes
+    // observably. The native bridge itself is compile-checked by the
+    // native-backend CI jobs; drop-time wiping cannot be observed without
+    // reading freed memory.
+    #[test]
+    fn expanded_bridge_storage_zeroizes() {
+        use zeroize::Zeroize as _;
+
+        #[allow(deprecated)]
+        let mut expanded768 = Zeroizing::new(ml_kem::ml_kem_768::ExpandedDecapsulationKey::from(
+            [0xA5; 2400],
+        ));
+        assert!(expanded768.iter().any(|byte| *byte != 0));
+        expanded768.zeroize();
+        assert!(expanded768.iter().all(|byte| *byte == 0));
+
+        #[allow(deprecated)]
+        let mut expanded1024 = Zeroizing::new(ml_kem::ml_kem_1024::ExpandedDecapsulationKey::from(
+            [0x5A; 3168],
+        ));
+        assert!(expanded1024.iter().any(|byte| *byte != 0));
+        expanded1024.zeroize();
+        assert!(expanded1024.iter().all(|byte| *byte == 0));
     }
 
     #[test]
@@ -584,5 +856,19 @@ mod tests {
         let (ct, ss1) = hybrid::encapsulate(&pk).unwrap();
         let ss2 = hybrid::decapsulate(&bob, &ct).unwrap();
         assert_ne!(ss1.as_ref(), ss2.as_ref());
+    }
+    #[test]
+    fn ml_kem_512_plain_roundtrip_and_lengths() {
+        let (secret, public) = ml_kem_512::try_generate().unwrap();
+        assert_eq!(secret.len(), ml_kem_512::SECRET_KEY_LEN);
+        assert_eq!(public.len(), ml_kem_512::PUBLIC_KEY_LEN);
+        assert_eq!(
+            ml_kem_512::public_key_from_secret_seed(&secret).unwrap(),
+            public
+        );
+        let (ct, ss1) = ml_kem_512::encapsulate(&public).unwrap();
+        assert_eq!(ct.len(), ml_kem_512::CIPHERTEXT_LEN);
+        let ss2 = ml_kem_512::decapsulate(&secret, &ct).unwrap();
+        assert_eq!(*ss1, *ss2);
     }
 }

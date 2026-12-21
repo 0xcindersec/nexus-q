@@ -1,18 +1,18 @@
 ML-KEM Test Vectors
 ===================
 
-The tests in this directory validate that our ML-KEM implementation successfully
-validates the NIST test vectors.  The JSON test vector files are taken from the
-[NIST ACVP repository].  Specifically, `key-gen.json` and `encap-decap.json` are
-the "internal projection" files from the [ML-KEM key generation test
-directory][keyGen] and [encap/decap test directory][encapDecap], respectively.
+The tests in this directory validate that our ML-KEM implementation
+successfully validates the NIST ACVP test vectors:
 
-The current copies of these files were taken from commit [65370b8] of that repo.
+- `acvp_key_gen.rs` and `acvp_encap_decap.rs` run the NIST ACVP known-answer
+  tests for ML-KEM key generation and encapsulation/decapsulation (including
+  the negative and key-check groups). The vectors and their provenance live in
+  `acvp/`; see `acvp/README.md` for the pinned ACVP-Server commit, checksums,
+  subset generation, and scope notes. By default the committed subset in
+  `acvp/` is used; set `NEXUSQ_ACVP_DIR` to run against the full projections.
+- `wycheproof.rs` runs the Project Wycheproof ML-KEM vectors.
+- `pkcs8.rs` covers PKCS#8 key encoding round trips.
 
-The actual tests to be performed are described in the [ACVP documentation].
+The ACVP test logic is described in the [ACVP documentation].
 
-[NIST ACVP repository]: https://github.com/usnistgov/ACVP-Server/tree/master
-[keyGen]: https://github.com/usnistgov/ACVP-Server/tree/master/gen-val/json-files/ML-KEM-keyGen-FIPS203
-[encapDecap]: https://github.com/usnistgov/ACVP-Server/tree/master/gen-val/json-files/ML-KEM-encapDecap-FIPS203
-[65370b8]: https://github.com/usnistgov/ACVP-Server/commit/65370b861b96efd30dfe0daae607bde26a78a5c8
 [ACVP documentation]: https://github.com/usnistgov/ACVP/tree/2f786fac5b516733b58889d61a8473113ed62ee3/src/ml-kem/sections

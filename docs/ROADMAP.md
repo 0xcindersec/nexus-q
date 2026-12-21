@@ -1,3 +1,5 @@
+> **Current project scope:** Rust is the sole actively maintained development and release ecosystem. C/C++ and native assembly remain low-level interoperability/implementation components. Python and the other language bindings are historical maintenance-mode work; roadmap references to SDK expansion below are historical planning unless explicitly reactivated.
+
 # NEXUS-Q — Roadmap
 
 > **Status:** Historical V1 roadmap. **V1.0 engineering baseline is frozen; V2 was subsequently implemented and completed on `nexusqv2`, then integrated into `main`.**

@@ -1,7 +1,7 @@
 name: NEXUS-Q Native Assembly Specialized Checks
 
 on:
-  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: recursive
@@ -56,6 +56,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Enforce unsafe-code policy
         run: python3 .github/scripts/check-kernel-unsafe.py

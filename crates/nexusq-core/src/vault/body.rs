@@ -17,10 +17,50 @@
 //! See `docs/STORAGE.md` §4.4.
 
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroize;
 
 use super::{KeyRecord, Timestamp};
 use crate::identity::Identity;
 use crate::policy::PolicySet;
+
+/// One retained audit authentication key. The key material is serialized only
+/// inside the AEAD-encrypted vault body and is redacted from debug output.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditKeyEpoch {
+    id: [u8; 16],
+    key: Vec<u8>,
+}
+
+impl AuditKeyEpoch {
+    pub(crate) fn new(id: [u8; 16], mut key: [u8; 32]) -> Self {
+        let material = key.to_vec();
+        key.zeroize();
+        Self { id, key: material }
+    }
+
+    pub(crate) fn id(&self) -> &[u8; 16] {
+        &self.id
+    }
+
+    pub(crate) fn key(&self) -> Option<[u8; 32]> {
+        self.key.as_slice().try_into().ok()
+    }
+}
+
+impl std::fmt::Debug for AuditKeyEpoch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuditKeyEpoch")
+            .field("id", &hex::encode(self.id))
+            .field("key", &"[REDACTED]")
+            .finish()
+    }
+}
+
+impl Drop for AuditKeyEpoch {
+    fn drop(&mut self) {
+        self.key.zeroize();
+    }
+}
 
 /// Current body schema version.
 ///
@@ -62,7 +102,7 @@ pub struct VaultMetadata {
 }
 
 /// The decrypted content of a vault file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultBody {
     /// Metadata about the vault.
     pub metadata: VaultMetadata,
@@ -113,6 +153,32 @@ pub struct VaultBody {
     /// SHA3-256 identifiers of individually revoked credentials.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revoked_credentials: Vec<Vec<u8>>,
+    /// Retained audit authentication epochs, encrypted at rest with the vault body.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audit_key_epochs: Vec<AuditKeyEpoch>,
+    /// Epoch used for newly appended audit events. Missing means legacy KEK-derived epoch 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit_current_epoch: Option<[u8; 16]>,
+}
+
+/// Manual `Debug`: key records and audit epochs redact their own
+/// material; the audit anchor and revoked-credential hashes are
+/// reported by length/count only. No wrapped or audit key bytes reach
+/// logs through a body, session, or lock-error debug print.
+impl std::fmt::Debug for VaultBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VaultBody")
+            .field("metadata", &self.metadata)
+            .field("keys", &self.keys)
+            .field("identities", &self.identities)
+            .field("policies", &self.policies)
+            .field("audit_dir", &self.audit_dir)
+            .field("audit_anchor", &self.audit_anchor.as_ref().map(|b| b.len()))
+            .field("revoked_credentials", &self.revoked_credentials.len())
+            .field("audit_key_epochs", &self.audit_key_epochs)
+            .field("audit_current_epoch", &self.audit_current_epoch)
+            .finish()
+    }
 }
 
 impl VaultBody {
@@ -127,6 +193,8 @@ impl VaultBody {
             audit_dir: None,
             audit_anchor: None,
             revoked_credentials: Vec::new(),
+            audit_key_epochs: Vec::new(),
+            audit_current_epoch: None,
         }
     }
 
@@ -274,11 +342,35 @@ mod tests {
         assert!(decoded.audit_dir.is_none());
         assert!(decoded.audit_anchor.is_none());
         assert!(decoded.revoked_credentials.is_empty());
+        assert!(decoded.audit_key_epochs.is_empty());
+        assert!(decoded.audit_current_epoch.is_none());
         assert_eq!(decoded.metadata.schema_version, CURRENT_SCHEMA_VERSION);
     }
 
     #[test]
     fn current_schema_version_is_one() {
         assert_eq!(CURRENT_SCHEMA_VERSION, 1);
+    }
+
+    #[test]
+    fn body_debug_redacts_wrapped_and_audit_material() {
+        // Canary bytes: wrapped 0xA5 (165), audit key 0xC3 (195),
+        // audit anchor 0x5A (90). A derived Debug would print them.
+        let mut record = sample_record();
+        record.metadata.key_id = "nqk_ed25519_00000000000000000000000000000000"
+            .parse()
+            .unwrap();
+        record.material = WrappedKeyMaterial::Asymmetric(vec![0xA5; 64]);
+        let mut body = VaultBody::new(sample_metadata());
+        body.keys.push(record);
+        body.audit_anchor = Some(vec![0x5A; 32]);
+        body.revoked_credentials = vec![vec![0x5A; 32]];
+        body.audit_key_epochs = vec![AuditKeyEpoch::new([7; 16], [0xC3; 32])];
+        for rendered in [format!("{body:?}"), format!("{body:#?}")] {
+            for leaked in ["165, 165, 165", "195, 195, 195", "90, 90, 90"] {
+                assert!(!rendered.contains(leaked), "canary leaked: {rendered}");
+            }
+            assert!(rendered.contains("[REDACTED]"), "{rendered}");
+        }
     }
 }

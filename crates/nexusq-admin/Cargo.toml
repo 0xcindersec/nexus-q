@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/nexusq-admin"
+keywords = ["pki", "rbac", "audit", "snapshots", "operations"]
+categories = ["cryptography"]
 repository.workspace = true
 description = "RBAC, encrypted HA snapshots, and tamper-evident operational audit for NexusQ"
 
@@ -11,7 +15,7 @@ description = "RBAC, encrypted HA snapshots, and tamper-evident operational audi
 argon2 = { workspace = true }
 chacha20poly1305 = { workspace = true }
 hmac = { workspace = true }
-nexusq-ha = { path = "../nexusq-ha", version = "4.1.2" }
+nexusq-ha = { path = "../nexusq-ha", version = "4.2.0" }
 rand_core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

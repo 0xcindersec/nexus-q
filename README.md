@@ -2,14 +2,16 @@
 
 <table align="center" border="0">
 <tr>
-<td><img src="assets/logo.png" alt="NEXUS-Q logo" width="132"></td>
+<td><img src="assets/nexusqlogo.png" alt="NEXUS-Q logo" width="144"></td>
 <td><strong>NEXUS-Q is an open-source post-quantum cryptographic engine written in Rust</strong></td>
 </tr>
 </table>
 
-<img src="assets/banner.jpg" alt="NEXUS-Q: post-quantum cryptographic security engine" width="100%">
+<img src="assets/nexus-q-banner-animado.svg" alt="NEXUS-Q animated post-quantum cryptographic security engine banner" width="100%">
 
-[![Sequential CI](https://github.com/lecodev-26/nexus-q/actions/workflows/ci-pipeline.yml/badge.svg)](https://github.com/lecodev-26/nexus-q/actions/workflows/ci-pipeline.yml) [![Native runtime artifacts](https://github.com/lecodev-26/nexus-q/actions/workflows/native-runtime.yml/badge.svg)](https://github.com/lecodev-26/nexus-q/actions/workflows/native-runtime.yml) [![SDK runtime artifacts](https://github.com/lecodev-26/nexus-q/actions/workflows/sdk-runtime.yml/badge.svg)](https://github.com/lecodev-26/nexus-q/actions/workflows/sdk-runtime.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://opensource.org/license/mit)
+[![Fast CI](https://github.com/lecodev-26/nexus-q/actions/workflows/ci.yml/badge.svg)](https://github.com/lecodev-26/nexus-q/actions/workflows/ci.yml)
+[![Dependency audit (manual)](https://github.com/lecodev-26/nexus-q/actions/workflows/audit-ci.yml/badge.svg)](https://github.com/lecodev-26/nexus-q/actions/workflows/audit-ci.yml)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/lecodev-26/nexus-q?utm_source=readme&utm_medium=badge)
 
 <a href="https://nexus-q.link"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/dark/b-site.svg"><img src="assets/light/b-site.svg" alt="Project website" width="96"></picture></a>&nbsp;<a href="https://github.com/lecodev-26/nexus-q/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/dark/b-rel.svg"><img src="assets/light/b-rel.svg" alt="Releases" width="104"></picture></a>&nbsp;<a href="docs/user/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/dark/b-docs.svg"><img src="assets/light/b-docs.svg" alt="Documentation" width="151"></picture></a>&nbsp;<a href="SECURITY.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/dark/b-sec.svg"><img src="assets/light/b-sec.svg" alt="Security policy" width="154"></picture></a>
 
@@ -17,30 +19,66 @@
 
 </div>
 
-> **Current project status (checked 2026-10-28):** NEXUS-Q v4.1.2 is the current release. Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending. Registry availability and release provenance are documented separately; the Go module retains independent v0.x versioning. The native ML-KEM/ML-DSA backend remains experimental and opt-in; RustCrypto remains the default path.
+> **Current project status (checked 2026-12-11):** NEXUS-Q v4.2.0 is the current release. Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending. Registry availability and release provenance are documented separately. Since #245 the native ML-KEM/ML-DSA backend is the default path in core, CLI and server (unreleased; v4.2.0 still defaults to RustCrypto), with a `--no-default-features` RustCrypto fallback.
 
-> **v4.1.2 release status (2026-10-28):** **Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending.** The release evidence and limitations are documented in `docs/V4_RELEASE.md`; registry availability is not proof of build provenance for every ecosystem package.
+> **v4.2.0 release status (2026-12-11):** **Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending.** The release evidence and limitations are documented in `docs/V4_RELEASE.md`; registry availability is not proof of build provenance for every ecosystem package.
+
+## When to use NEXUS-Q — and when not to yet
+
+**Use NEXUS-Q when you want a self-hosted Rust toolkit to start a post-quantum migration without assembling five separate libraries:** inventory classical cryptography with [`nexusq inventory`](docs/INVENTORY.md), run hybrid TLS 1.3 (X25519MLKEM768) through the server/proxy paths, manage an encrypted vault and key lifecycle from the CLI or library, and try ML-KEM/ML-DSA in the [browser Playground](https://nexus-q.link/playground). It is a practical option to evaluate and pilot when you can perform your own security review and want your server, keys and data under your control.
+
+**Do not choose it yet if you require a FIPS-validated cryptographic module, an independently audited product, or a formally verified primitive.** NEXUS-Q does not claim any of those today, and regulated production use requires your own review. For a validated module, evaluate AWS-LC / aws-lc-rs; for a formally verified primitive, evaluate libcrux. Hybrid TLS also needs precise wording: X25519MLKEM768 provides hybrid key establishment, while certificate authentication remains classical unless a documented dual-certificate mode is used and verified by the relying party.
+
+Start with the [migration guide](docs/user/MIGRATION.md), [inventory documentation](docs/INVENTORY.md), [threat model](docs/THREAT_MODEL.md) and [security policy](SECURITY.md), then check the capability and maturity matrix below before integrating it.
 
 ## Quick navigation
 
 | Start here | Explore deeper |
 |---|---|
-| [Overview and design](#overview) · [Cryptography](#cryptography) · [Quick start](#quick-start) | [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [Security model](docs/SECURITY_MODEL.md) |
+| [Packages & SDKs](#packages--sdks) · [Overview and design](#overview) · [Desktop applications](#desktop-applications) · [Cryptography](#cryptography) · [Quick start](#quick-start) | [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [Security model](docs/SECURITY_MODEL.md) |
 | [Benchmarks and measured results](#benchmarks) · [Installation](#installation) | [Benchmark Arena and methodology](arena/README.md) · [Benchmark index](BENCHMARKS.md) · [Performance reports](docs/performance/) |
 | [Project status and versions](#status) · [Security and assurance](#security-and-assurance) | [Roadmap](docs/ROADMAP.md) · [Release notes](docs/V4_RELEASE.md) · [Security policy](SECURITY.md) |
-| [Documentation index](#documentation) · [Contributing](#contributing) · [License](#license) | [Website](https://nexus-q.link) · [Releases](https://github.com/lecodev-26/nexus-q/releases) · [Discussions](https://github.com/lecodev-26/nexus-q/discussions) |
+| [Documentation index](#documentation) · [Contributing](#contributing) · [Contributors](#contributors) · [License](#license) | [Website](https://nexus-q.link) · [Releases](https://github.com/lecodev-26/nexus-q/releases) · [Discussions](https://github.com/lecodev-26/nexus-q/discussions) |
 
 ### Project at a glance
 
 | Item | Current project position |
 |---|---|
 | Language | Rust, edition 2024 |
-| Current `main` toolchain | Rust 1.88 or newer; see the release-provenance note above before assuming published artifacts match `main` |
+| Current `main` toolchain | MSRV Rust 1.88 (standalone ML-KEM/ML-DSA 1.85); official builder Rust 1.100.1 — see [toolchain policy](docs/TOOLCHAIN_POLICY.md) |
 | Cryptography | Standardized classical and post-quantum primitives; see [Cryptography](#cryptography) and [`docs/CRYPTOGRAPHY.md`](docs/CRYPTOGRAPHY.md) |
-| Default implementation path | RustCrypto; the native backend is experimental and opt-in |
-| Interfaces | Rust library, CLI, server, C ABI and language SDKs; availability and packaging vary by ecosystem |
+| Default implementation path | Native ML-KEM/ML-DSA backend (#245, unreleased); `--no-default-features` selects the RustCrypto fallback |
+| Interfaces | Rust library, CLI and server; experimental WebAssembly package for the web; C ABI for native interoperability |
 | License | MIT OR Apache-2.0 |
 | Assurance boundary | Security CI, fuzz targets and documented threat model; no independent external audit or certification claimed |
+
+## Packages & SDKs
+
+NEXUS-Q is distributed through two public package ecosystems, plus a native interoperability layer. Each distribution has its own version line: do not infer one package's version or maturity from another.
+
+| Distribution | Package | Version | Install | Maturity |
+|---|---|---|---|---|
+| **NEXUS-Q for Rust** | Library, CLI and server on [crates.io](https://crates.io/crates/nexusq) | `4.2.0` | `cargo install nexusq-cli --version 4.2.0` | Primary, actively maintained distribution |
+| **NEXUS-Q for Web** | [`@nexusq/wasm`](https://www.npmjs.com/package/@nexusq/wasm) on npm | `0.1.0` | `npm install @nexusq/wasm` | Independent, experimental WebAssembly distribution |
+| **Native interoperability** | C ABI (`nexusq-c`) and C++ wrapper (`nexusq-cpp`) in this repository | Workspace `4.2.0` | Build from source | Low-level interoperability; no prebuilt SDK runtime binaries in the v4.2.0 GitHub release |
+
+### NEXUS-Q for Rust
+
+The Rust distribution is the main product surface: the `nexusq` library metacrate, the `nexusq` CLI (`nexusq-cli`) and the authenticated HTTP server (`nexusq-server`), published on crates.io at version `4.2.0`. See [Installation](#installation) for the individual crates.
+
+### NEXUS-Q for Web
+
+[`@nexusq/wasm@0.1.0`](https://www.npmjs.com/package/@nexusq/wasm) is a new, independent npm distribution of the Rust core compiled to WebAssembly, with its own SemVer line. It is not one of the earlier language SDKs and does not inherit their packaging or versioning.
+
+```bash
+npm install @nexusq/wasm
+```
+
+It targets browsers and web bundlers and exposes Sealed v1 recipient encryption plus ML-DSA-65 and an educational pure ML-KEM-768 demonstration API. It is **experimental and not production-ready**: Sealed v1 does not authenticate the sender, there is no key persistence or private-key import/export, the ML-KEM demonstration API exposes the shared secret to JavaScript, Node.js is not a declared compatible runtime, and there is no independent external audit or FIPS validation. Read the [WASM package documentation](docs/playground/wasm-poc.md) before integrating it.
+
+### Native interoperability
+
+The C ABI and the thin C++ wrapper over it are retained for native integration. They expose only the operations implemented by the C API — not the full Rust surface — and are built from source; no prebuilt SDK runtime binaries are distributed with the v4.2.0 GitHub release, and no C ABI stability commitment is made. Earlier language SDKs remain in maintenance mode and are not part of the Rust or Web distributions above, with one exception: Python was reactivated on 2026-12-18 as an active product in development under its [governance and API contract](docs/python/README.md); its first complete release is targeted at 4.2.0 and has not shipped yet.
 
 ## Capability and maturity matrix
 
@@ -48,9 +86,10 @@ This is a quick orientation, not a substitute for the per-module documentation o
 
 | Status | Capability | Qualification |
 |---|---|---|
-| Available | Rust core, CLI, server, vault/storage workflows, policy checks, audit logging and documented SDK bindings | Verify the specific package, target and release status in [Installation](#installation) and its binding guide. |
+| Available | Rust core, CLI, server, vault/storage workflows, policy checks and audit logging | Rust is the primary, actively maintained development and release ecosystem. |
+| Experimental | `@nexusq/wasm` WebAssembly package for browsers and web bundlers | Independent npm distribution at `0.1.0`; Sealed v1 does not authenticate the sender, keys are ephemeral, Node.js is not declared compatible, and it is not production-ready. See [Packages & SDKs](#packages--sdks). |
 | Available | Standardized cryptographic algorithms via the default RustCrypto path, including ML-KEM/ML-DSA capability in the project | Algorithm support at the library level does not mean every CLI command or SDK exposes every operation. |
-| Experimental / opt-in | Native ML-KEM/ML-DSA backend behind `native-backend` | Not enabled by default in core, CLI, server or SDKs; not independently audited. See [native backend notes](docs/performance/NATIVE_BACKEND_FEATURE.md). |
+| Available | Native ML-KEM/ML-DSA backend (`native-backend`, default since #245) | Default in core, CLI, server, C ABI and metacrate; RustCrypto fallback via `--no-default-features`; not independently audited. See [native backend notes](docs/performance/NATIVE_BACKEND_FEATURE.md). |
 | Integration-specific | HSM module and hardware-provider abstractions | Do not infer that a particular HSM, TPM, Secure Element or enclave is supported or provides hardware isolation without checking the relevant adapter and deployment docs. |
 | Planned / target-dependent | Hardware-backed isolation and platform-specific integrations | Treat roadmap entries as plans until an implementation, supported device matrix and CI evidence are linked. |
 
@@ -65,32 +104,88 @@ This is a quick orientation, not a substitute for the per-module documentation o
 | Has an external audit or certification been completed? | No independent external audit or FIPS 140-3 / Common Criteria certification is claimed. | Automated tests, fuzzing, CI, benchmarks and package publication are not substitutes for independent review. |
 | Are all dependency advisories resolved? | Dependency scanning is part of the security workflow. | `RUSTSEC-2023-0071` for `rsa` remains a documented exception in [audit configuration](.cargo/audit.toml) and [`deny.toml`](deny.toml); review current CI and advisory status. |
 
-## Modules and SDKs
+## Modules and interfaces
 
-The repository separates the cryptographic core from interfaces, optional services, and language bindings. These names describe repository components, not a claim that every package has identical maturity, platform support, or release provenance. Use the installation table and each binding's own documentation to confirm the package and target you need.
+NEXUS-Q is a Rust-first project. Rust owns the cryptographic core, CLI, server and primary supported application interfaces, and remains the main actively maintained ecosystem. The experimental `@nexusq/wasm` package is a separate, independently versioned WebAssembly distribution of that core for the web; it does not make the earlier language SDKs actively maintained again. C/C++ and native assembly remain low-level interoperability or implementation components; they are not separate primary SDK products.
 
 | Area | Main components | Purpose / boundary |
 |---|---|---|
 | Core and primitives | `nexusq-core`, `nexusq-kernels`, `nexusq-ml-kem`, `nexusq-ml-dsa` | Core security logic and algorithm-focused crates |
 | Application interfaces | `nexusq`, `nexusq-cli`, `nexusq-server` | Aggregate Rust API, command-line interface, authenticated HTTP service |
-| Native integration | `nexusq-c`, `nexusq-cpp`, `nexusq-py` | C/C++ integration and Python extension/binding |
+| Web distribution | `@nexusq/wasm` (npm), `nexusq-wasm` (workspace crate) | Experimental browser/bundler bindings over the Rust core; independently versioned npm package, ephemeral keys, no sender authentication in Sealed v1 |
+| Native interoperability | `nexusq-c`, `nexusq-cpp`, native assembly | C ABI and C++ wrapper for native integration; assembly is an implementation detail of explicitly selected native components |
 | Optional services | `nexusq-admin`, `nexusq-enrollment`, `nexusq-ha`, `nexusq-hsm`, `nexusq-ocsp`, `nexusq-pki-cluster`, `nexusq-tsa`, `nexusq-x509` | Administration, enrollment, high availability, hardware integration and PKI-related modules; consult individual docs for operational scope |
-| Language bindings | `bindings/` | Dart, .NET, Go, Java, Kotlin, PHP, Ruby, Swift and TypeScript/Node.js |
 | Performance evidence | `arena/`, `BENCHMARKS.md`, `docs/performance/` | Benchmark adapters, methodology, measured reports and historical engineering decisions |
 
 The repository already includes visual assets for the architecture flow, project overview and benchmark comparisons. Benchmark visuals are based on the documented measurements; consult the accompanying tables and run-specific notes rather than treating a graphic as a standalone performance guarantee.
 
-<div align="center">
+## Architecture at a glance
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/dark/stats.svg"><img src="assets/light/stats.svg" alt="5 Rust crates, 5 SDK languages, 8 Arena implementations, 57 measurements" width="100%"></picture>
+The [NEXUS-Q architecture diagram](https://gitdiagram.com/lecodev-26/nexus-q) provides a navigable, repository-derived map of the project's major components and their relationships. It is intended as an entry point for readers exploring the codebase; the maintained [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) remains the authoritative description of module boundaries, dependency rules and system design.
 
-</div>
+At a high level, the diagram groups the system into four complementary areas:
+
+- **User interfaces:** the Rust command-line application and HTTP server provide the supported application entry points. The C ABI is retained for native interoperability.
+- **Core security:** the vault lifecycle coordinates protected operations and key state. Policy evaluation governs whether operations are permitted; identity records, audit logging, hardware abstractions and encrypted-file operations provide supporting security capabilities.
+- **Cryptographic primitives:** ML-KEM and ML-DSA supply post-quantum cryptographic functionality, with crypto kernels and backend integrations providing the implementation layer. The native backend is the default path for ML-KEM-768/1024 and ML-DSA-65; `--no-default-features` selects the RustCrypto fallback (required on wasm32).
+- **PKI and supporting services:** certificate enrollment, X.509 support, OCSP, PKI clustering, administration, timestamping and external-key-provider integration extend the engine with infrastructure and operational workflows. Their availability and deployment requirements are component-specific.
+
+The diagram is a high-level codebase map, not a deployment topology, a guarantee that every integration is enabled, or a security certification. In particular, optional backends and service integrations should be treated according to their individual maturity and configuration. For implementation details and the precise dependency rules, start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), then consult the [threat model](docs/THREAT_MODEL.md) and [security model](docs/SECURITY_MODEL.md).
+
+
 
 <div align="center">
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/dark/h-overview.svg"><img src="assets/light/h-overview.svg" alt="Overview" width="100%"></picture>
 
 </div>
+
+
+## Desktop applications
+
+NEXUS-Q also powers independent desktop applications that bring its cryptographic capabilities to everyday workflows. Each application has its own repository, interface, release process and security documentation. They are separate products—not modules bundled into this engine repository.
+
+<table>
+<tr>
+<td align="center" valign="top" width="50%">
+<a href="https://github.com/lecodev-26/nexus-q-vault">
+<img src="assets/apps/nexus-q-vault-logo.png" alt="NEXUS-Q Vault logo" width="180">
+</a>
+<h3><a href="https://github.com/lecodev-26/nexus-q-vault">NEXUS-Q Vault</a></h3>
+<p>A local-first desktop vault for encrypting files and folders, managing vault data, and creating separately encrypted recovery backups. Its cryptographic operations are delegated to the NEXUS-Q Rust engine.</p>
+<p><a href="https://github.com/lecodev-26/nexus-q-vault">Explore the repository</a></p>
+</td>
+<td align="center" valign="top" width="50%">
+<a href="https://github.com/lecodev-26/nexus-q-sign">
+<img src="assets/apps/nexus-q-sign-logo.png" alt="NEXUS-Q Sign logo" width="220">
+</a>
+<h3><a href="https://github.com/lecodev-26/nexus-q-sign">NEXUS-Q Sign</a></h3>
+<p>A local-first desktop application for detached document signing and verification. It uses ML-DSA-65 through the NEXUS-Q cryptographic library and stores signatures in separate <code>.nqsig</code> files.</p>
+<p><a href="https://github.com/lecodev-26/nexus-q-sign">Explore the repository</a></p>
+</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="50%">
+<a href="https://github.com/lecodev-26/nexus-q-password">
+<img src="assets/apps/nexus-q-password-logo.png" alt="NEXUS-Q Password logo" width="180">
+</a>
+<h3><a href="https://github.com/lecodev-26/nexus-q-password">NEXUS-Q Password</a></h3>
+<p>A local-first desktop password manager for generating strong passwords and managing credentials in a locally encrypted vault, protected with Argon2id and XChaCha20-Poly1305. No cloud account or network connection is required.</p>
+<p><a href="https://github.com/lecodev-26/nexus-q-password">Explore the repository</a></p>
+</td>
+<td align="center" valign="top" width="50%">
+<a href="https://github.com/lecodev-26/nexus-q-share">
+<img src="assets/apps/nexus-q-share-logo.png" alt="NEXUS-Q Share logo" width="180">
+</a>
+<h3><a href="https://github.com/lecodev-26/nexus-q-share">NEXUS-Q Share</a></h3>
+<p>A local-first desktop application for encrypting files into <code>.nqshare</code> containers with Argon2id and XChaCha20-Poly1305, and sending them directly over a trusted local network. No server stores your content in the clear.</p>
+<p><a href="https://github.com/lecodev-26/nexus-q-share">Explore the repository</a></p>
+</td>
+</tr>
+</table>
+
+For installation instructions, platform availability, screenshots, security limitations and release status, visit each application's repository. Their documentation is maintained independently so that product-specific information stays accurate.
+
 
 ## Overview
 
@@ -123,7 +218,7 @@ Every operation goes through the same building blocks: a password unlocks an enc
 </div>
 
 1. **We do not invent cryptography.** Only standardized algorithms and maintained cryptographic libraries; dependency audit status is documented explicitly.
-2. **Library-first.** The core is a Rust library; the CLI, SDKs and server are layers on top.
+2. **Library-first.** The core is a Rust library; the CLI and server are supported application layers.
 3. **Hardware-agnostic boundary.** Hardware-provider interfaces are separated from the software backend; concrete hardware isolation is only claimed when a provider is implemented and tested.
 4. **Zeroization.** Secrets are wiped from memory when no longer needed.
 5. **Auditability.** Auditable security state changes and cryptographic actions are recorded in a tamper-evident, HMAC-authenticated log.
@@ -140,13 +235,12 @@ Every operation goes through the same building blocks: a password unlocks an enc
 | `crates/nexusq-core` | The library. All cryptography, vault, key management, identity, policy, storage and hardware abstraction live here. |
 | `crates/nexusq-cli` | The `nexusq` binary. A thin wrapper over the library; no cryptography. |
 | `crates/nexusq-server` | The `nexusq-server` binary and authenticated HTTP service. |
-| `crates/nexusq-c` · `crates/nexusq-py` | The C SDK and the Python binding. |
-| `bindings/` | Go, PHP and Ruby bindings. |
+| `crates/nexusq-c` · `crates/nexusq-cpp` | The native C ABI and C++ interoperability wrapper. |
 | `arena/` | The PQC Benchmark Arena: pinned external implementations and normalized JSONL output. |
 | `fuzz/` · `artifact-archive/` | Fuzz targets and the archived V1/V2/V3 evidence with SHA-256 manifests. |
 | `docs/` · `deploy/` · `examples/` | Documentation, release packaging and C examples. |
 
-**Current `main` build requirements:** Rust 1.88 or newer (edition 2024, matching the current `Cargo.toml` MSRV) and Git. Published packages may have different source provenance and MSRV; check the specific package metadata when targeting an older toolchain. Additional SDK toolchains are only required when building a specific binding (C/C++, Python, Go, Ruby).
+**Current `main` build requirements:** Rust 1.88 or newer (edition 2024, matching the current `Cargo.toml` MSRV) and Git. Published packages may have different source provenance and MSRV; check the specific package metadata when targeting an older toolchain. The C/C++ toolchain is required only when building the native interoperability layer.
 
 **Target platforms:** Linux (x86_64, aarch64); Android / Termux (aarch64); RISC-V (`riscv64gc-unknown-linux-gnu`), build verified; macOS and Windows release builds are validated by the V2 CI/release gate.
 
@@ -190,7 +284,7 @@ The reference document is [`docs/CRYPTOGRAPHY.md`](docs/CRYPTOGRAPHY.md). Planne
 - Cross-compilation to RISC-V verified.
 - Storage: HMAC-authenticated audit log with rollback anchoring, backup bundle, storage DB.
 - Policy engine with deny-by-default.
-- CLI covering vault, key, data, sign, identity, credential and audit commands.
+- CLI covering vault, key, data, sign, identity, credential, audit and classical-cryptography inventory commands.
 
 <div align="center">
 
@@ -204,7 +298,7 @@ The benchmark tables below intentionally retain the recorded measurements, histo
 
 For reproducibility and fuller context, start with the [PQC Benchmark Arena documentation](arena/README.md), the [benchmark index](BENCHMARKS.md), the [V4 release notes](docs/V4_RELEASE.md), and the linked per-run CI artifacts/reports. Hardware, CPU governor, runner environment, sample count, warmups, comparator versions, and aggregation method matter. Latency ratios are operation-specific; there is no composite score here. Lower latency is better, and a benchmark pass is not an end-to-end application performance or security certification claim.
 
-NEXUS-Q is **not presented as a universal performance leader**. In the 2026-10-21 local x86-64 benchmark, the opt-in native backend was compared with the best eligible per-operation comparator using a matched AWS-LC RNG. Six of nine operations beat the comparator on both median and p95; the other three are close to parity: ML-DSA-65 signing (1.063× median / 1.115× p95), ML-KEM-1024 key generation (1.021× / 1.020×), and ML-KEM-768 key generation (1.015× / 1.013×). This is local diagnostic evidence from an Intel Core i3-N305 with the CPU governor set to `powersave`, not a hosted-runner release benchmark or a universal performance claim. The project owner accepted this result as sufficient to complete Issue [#23](https://github.com/lecodev-26/nexus-q/issues/23), treating 1.00× as an ideal target rather than an absolute closure requirement; the remaining deltas are documented in [`docs/performance/ISSUE_23_FINAL_GATE_AUDIT_2026-10-21.md`](docs/performance/ISSUE_23_FINAL_GATE_AUDIT_2026-10-21.md). The default `nexusq-core` build, CLI and SDKs still use RustCrypto for production call paths; the native path is opt-in and experimental. Lower latency is better.
+NEXUS-Q is **not presented as a universal performance leader**. In the 2026-10-21 local x86-64 benchmark, the opt-in native backend was compared with the best eligible per-operation comparator using a matched AWS-LC RNG. Six of nine operations beat the comparator on both median and p95; the other three are close to parity: ML-DSA-65 signing (1.063× median / 1.115× p95), ML-KEM-1024 key generation (1.021× / 1.020×), and ML-KEM-768 key generation (1.015× / 1.013×). This is local diagnostic evidence from an Intel Core i3-N305 with the CPU governor set to `powersave`, not a hosted-runner release benchmark or a universal performance claim. The project owner accepted this result as sufficient to complete Issue [#23](https://github.com/lecodev-26/nexus-q/issues/23), treating 1.00× as an ideal target rather than an absolute closure requirement; the remaining deltas are documented in [`docs/performance/ISSUE_23_FINAL_GATE_AUDIT_2026-10-21.md`](docs/performance/ISSUE_23_FINAL_GATE_AUDIT_2026-10-21.md). The default `nexusq-core` build and CLI use RustCrypto for production call paths; the native path is opt-in and experimental. Lower latency is better.
 
 <div align="center">
 
@@ -304,7 +398,7 @@ The v4.1.0 stable line release was validated on `main` with the full PQC Benchma
 | ML-DSA-65 sign | 83.22 µs | 235.40 µs | 96.57 µs | 0.862 | 0.846 | pass |
 | ML-DSA-65 verify | 33.54 µs | 34.01 µs | 34.31 µs | 0.978 | 0.976 | pass |
 
-These are single-runner CI measurements on an AMD EPYC 7763 hosted runner, not universal performance claims. The native backend remains experimental and opt-in; the default `nexusq-core` build, the CLI and the SDKs still use RustCrypto for production call paths. See [`docs/performance/NATIVE_BACKEND_FEATURE.md`](docs/performance/NATIVE_BACKEND_FEATURE.md) and [`docs/V4_RELEASE.md`](docs/V4_RELEASE.md).
+These are single-runner CI measurements on an AMD EPYC 7763 hosted runner, not universal performance claims. Since #245 the native backend is the default production call path (unreleased); `--no-default-features` selects RustCrypto. See [`docs/performance/NATIVE_BACKEND_FEATURE.md`](docs/performance/NATIVE_BACKEND_FEATURE.md) and [`docs/V4_RELEASE.md`](docs/V4_RELEASE.md).
 
 </details>
 
@@ -316,7 +410,8 @@ These are single-runner CI measurements on an AMD EPYC 7763 hosted runner, not u
 
 | Line | Reference | Current meaning | Status |
 |---|---|---|---|
-| V4.1.2 | [Current published release](https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.2) | Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending. | **Current release** |
+| V4.2.0 | [Current published release](https://github.com/lecodev-26/nexus-q/releases/tag/v4.2.0) | Hybrid TLS 1.3 and classical-cryptography inventory. No production-readiness claim, no FIPS validation, external audit pending. | **Current release** |
+| V4.1.2 | [Previous release](https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.2) | Audit-Ready Release. | Historical |
 | V4.1.1 (historical) | [`v4.1.1`](https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.1) | Historical release; registry availability and provenance have known limitations | **Historical; independent external audit remains open** |
 | V4.1 | [`v4.1.0`](https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.0) · `main` | Previous stable line release: opt-in native-backend production-path wiring | Historical release; independent external audit remains pending (Phase 21) |
 | V4 | [`v4-engineering-2026-10-16`](https://github.com/lecodev-26/nexus-q/tree/v4-engineering-2026-10-16) · `nexusqv4` | Experimental native backend and performance work | Engineering snapshot (pre-release) |
@@ -329,14 +424,14 @@ These are single-runner CI measurements on an AMD EPYC 7763 hosted runner, not u
 
 V3 consolidates the hardened implementation, reproducible PQC Benchmark Arena, dependency/profile diagnostics, corrected benchmark sampling and archived evidence. Its GitHub release is an engineering release, not a claim of independent audit, certification, or registry publication. V1/V2/V3 artifacts and checksums are indexed in [`artifact-archive/README.md`](artifact-archive/README.md).
 
-V4 is now represented by the `v4-engineering-2026-10-16` engineering tag and is integrated into `main`. The native backend and its benchmark harness are present, and the official 1.5× median-and-p95 gate passed in the reviewed CI evidence. PR [#55](https://github.com/lecodev-26/nexus-q/pull/55) wires the backend into `nexusq-core` behind an explicitly opt-in `native-backend` feature; the default build and all SDKs still use RustCrypto, the feature is not enabled by default anywhere, and the production-path benchmark passed the unchanged 1.5× median-and-p95 gate. It remains experimental and is not independently audited; the Phase 21 external audit is still open. The former Issue #48 tracking item is closed; its checklist is retained as historical engineering evidence under [`docs/performance/`](docs/performance/).
+V4 is now represented by the `v4-engineering-2026-10-16` engineering tag and is integrated into `main`. The native backend and its benchmark harness are present, and the official 1.5× median-and-p95 gate passed in the reviewed CI evidence. PR [#55](https://github.com/lecodev-26/nexus-q/pull/55) wires the backend into `nexusq-core` behind an explicitly opt-in `native-backend` feature; the default build still uses RustCrypto, the feature is not enabled by default anywhere, and the production-path benchmark passed the unchanged 1.5× median-and-p95 gate. It is not independently audited; the Phase 21 external audit is still open. Since #245 it is the default provider, superseding the opt-in state described for PR #55. The former Issue #48 tracking item is closed; its checklist is retained as historical engineering evidence under [`docs/performance/`](docs/performance/).
 
 </details>
 
 <details>
 <summary><b>V2.0.0 and V1.0 status</b></summary>
 
-The v2 engineering line is frozen on `nexusqv2` at version `2.0.0`. V2 preserves the v1 security model while adding the completed performance, correctness/interoperability, security/fuzzing, backend-strategy and release gates. The GitHub V2.0.0 engineering release is historical; crates.io, PyPI and other SDK registries remain separate publication operations. See [`docs/V2_ROADMAP.md`](docs/V2_ROADMAP.md), [`docs/V2_RELEASE.md`](docs/V2_RELEASE.md) and [`docs/V2_BENCHMARK_BASELINE.md`](docs/V2_BENCHMARK_BASELINE.md).
+The v2 engineering line is frozen on `nexusqv2` at version `2.0.0`. V2 preserves the v1 security model while adding the completed performance, correctness/interoperability, security/fuzzing, backend-strategy and release gates. The GitHub V2.0.0 engineering release is historical; registry publication is a separate distribution operation. See [`docs/V2_ROADMAP.md`](docs/V2_ROADMAP.md), [`docs/V2_RELEASE.md`](docs/V2_RELEASE.md) and [`docs/V2_BENCHMARK_BASELINE.md`](docs/V2_BENCHMARK_BASELINE.md).
 
 The v1.0 engineering baseline is complete and intentionally frozen. The final CI/Arena evidence established a reproducible reference point for correctness, security gates, deployment, documentation and PQC performance. The v1 baseline is **not presented as a performance leader**, and no unsupported production-certification or independent-audit claim is made. External registry/package publication is intentionally deferred. See [`BENCHMARKS.md`](BENCHMARKS.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -361,15 +456,15 @@ cargo build --workspace --release
 ./target/release/nexusq vault status ./example.nqv
 ./target/release/nexusq health
 
-# generate a signing key (prefer --password-file over typing a password)
-./target/release/nexusq key generate ./example.nqv --algorithm ed25519 --purpose sign --password-file ./password.txt
+# generate a signing key (the CLI prompts for the vault password)
+./target/release/nexusq key generate ./example.nqv --algorithm ed25519 --purpose sign
 
 # encrypt and decrypt data
 ./target/release/nexusq data encrypt ./example.nqv --key-id <key-id> ./secret.txt
 ./target/release/nexusq data decrypt ./example.nqv ./secret.txt.nqx ./secret.out
 ```
 
-Treat `password.txt` as a secret: restrict its permissions and never commit it. For development, `cargo build` and `cargo test` work as usual, and the CLI binary is at `target/debug/nexusq`. To build for RISC-V see [`docs/CROSS_COMPILE.md`](docs/CROSS_COMPILE.md). The signing-key example above explicitly uses Ed25519 (classical, not post-quantum); see [`docs/user/CLI.md`](docs/user/CLI.md) for the CLI-supported algorithms and do not infer that every library-level ML-KEM/ML-DSA operation is exposed through the same CLI workflow. The commands are an orientation: create the password file and input file first, and substitute the actual key ID printed by key generation for `<key-id>`.
+For development, `cargo build` and `cargo test` work as usual, and the CLI binary is at `target/debug/nexusq`. To build for RISC-V see [`docs/CROSS_COMPILE.md`](docs/CROSS_COMPILE.md). The signing-key example above explicitly uses Ed25519 (classical, not post-quantum); see [`docs/user/CLI.md`](docs/user/CLI.md) for the CLI-supported algorithms and do not infer that every library-level ML-KEM/ML-DSA operation is exposed through the same CLI workflow. The commands are an orientation: create the input file first, enter the same vault password when prompted, and substitute the actual key ID printed by key generation for `<key-id>`.
 
 **Release deployment:**
 
@@ -378,69 +473,46 @@ cargo build --workspace --release
 ./deploy/package-release.sh
 ```
 
-The generated archive contains the CLI, server, non-secret configuration example, deployment documentation, and SHA-256 manifests. It does not contain production tokens, vaults, private keys, or logs. For server installation and operations see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and [`docs/SERVER.md`](docs/SERVER.md).
+The generated archive contains the CLI, server, non-secret configuration example, deployment documentation, and SHA-256 manifests. It does not contain production tokens, vaults, private keys, or logs. For server installation and operations see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), [`docs/DOCKER.md`](docs/DOCKER.md), and [`docs/SERVER.md`](docs/SERVER.md). The Docker guide covers local Compose today and the prepared manual GHCR workflow; the first official `ghcr.io/lecodev-26/nexusq-server` image is deferred to a future real release and explicit publication authorisation, so do not assume a published image exists yet.
 
 ## Installation
 
-NEXUS-Q v4.1.2 is the current Audit-Ready Release. The table below lists installation targets and the latest published package versions. The Go module and experimental native backend keep independent version lines. The auxiliary Rust crates listed at v4.1.1 remain available at that stable published version; they were not republished as v4.1.2 because this release closeout contains documentation changes only and does not require new crate versions. This is intentional, not an availability error. Registry availability does not prove build provenance for every ecosystem; the earlier v4.1.1 provenance caveat remains historical.
+Install NEXUS-Q from the ecosystem that matches your application. The Rust crates, the npm WebAssembly package and the native interoperability layer are versioned independently.
 
-| Channel / package | Install |
+### Rust / crates.io
+
+NEXUS-Q `4.2.0` is the current published Rust release on crates.io. Registry availability is not proof of build provenance; see [`docs/V4_RELEASE.md`](docs/V4_RELEASE.md) for release evidence and limitations.
+
+| Rust component | Install |
 |---|---|
-| Rust library (all-in-one) | `cargo add nexusq@4.1.2` — [crates.io](https://crates.io/crates/nexusq) |
-| Rust core library | `cargo add nexusq-core@4.1.2` — [crates.io](https://crates.io/crates/nexusq-core) |
-| Rust kernels | `cargo add nexusq-kernels@4.1.2` — [crates.io](https://crates.io/crates/nexusq-kernels) |
-| Rust ML-KEM | `cargo add nexusq-ml-kem@4.1.2` — [crates.io](https://crates.io/crates/nexusq-ml-kem) |
-| Rust ML-DSA | `cargo add nexusq-ml-dsa@4.1.2` — [crates.io](https://crates.io/crates/nexusq-ml-dsa) |
-| Rust native backend (experimental, opt-in) | `cargo add nexusq-native-backend@0.1.0` — [crates.io](https://crates.io/crates/nexusq-native-backend); not enabled by default |
-| Rust C SDK | `cargo add nexusq-c@4.1.2` — [crates.io](https://crates.io/crates/nexusq-c) |
-| Rust Python binding crate | `cargo add nexusq-py@4.1.2` — [crates.io](https://crates.io/crates/nexusq-py) |
-| Rust CLI | `cargo install nexusq-cli --version 4.1.2` — [crates.io](https://crates.io/crates/nexusq-cli) |
-| Rust server | `cargo install nexusq-server --version 4.1.2` — [crates.io](https://crates.io/crates/nexusq-server) |
-| Rust admin module | `cargo add nexusq-admin@4.1.1` — [crates.io v4.1.1](https://crates.io/crates/nexusq-admin/4.1.1) (latest published version; no new package was needed for this documentation-only release). |
-| Rust PKI cluster module | `cargo add nexusq-pki-cluster@4.1.1` — [crates.io v4.1.1](https://crates.io/crates/nexusq-pki-cluster/4.1.1) (latest published version; no new package was needed for this documentation-only release). |
-| Rust HSM integration | `cargo add nexusq-hsm@4.1.1` — [crates.io v4.1.1](https://crates.io/crates/nexusq-hsm/4.1.1) (latest published version; no new package was needed for this documentation-only release). |
-| Rust enrollment module | `cargo add nexusq-enrollment@4.1.1` — [crates.io v4.1.1](https://crates.io/crates/nexusq-enrollment/4.1.1) (latest published version; no new package was needed for this documentation-only release). |
-| Rust HA module | `cargo add nexusq-ha@4.1.1` — [crates.io v4.1.1](https://crates.io/crates/nexusq-ha/4.1.1) (latest published version; no new package was needed for this documentation-only release). |
-| Rust OCSP module | `cargo add nexusq-ocsp@4.1.1` — [crates.io v4.1.1](https://crates.io/crates/nexusq-ocsp/4.1.1) (latest published version; no new package was needed for this documentation-only release). |
-| Rust TSA module | `cargo add nexusq-tsa@4.1.1` — [crates.io v4.1.1](https://crates.io/crates/nexusq-tsa/4.1.1) (latest published version; no new package was needed for this documentation-only release). |
-| Rust X.509 module | `cargo add nexusq-x509@4.1.1` — [crates.io v4.1.1](https://crates.io/crates/nexusq-x509/4.1.1) (latest published version; no new package was needed for this documentation-only release). |
-| Python | `pip install nexusq==4.1.2` — [PyPI](https://pypi.org/project/nexusq/4.1.2/); source distribution only, no platform wheel |
-| TypeScript / Node.js | `npm install nexusq@4.1.2` — [npm](https://www.npmjs.com/package/nexusq/v/4.1.2) |
-| Java | Maven `io.github.lecodev-26:nexusq:4.1.2` — POM, JAR, sources and Javadocs verified on Maven Central — [artifact](https://repo.maven.apache.org/maven2/io/github/lecodev-26/nexusq/4.1.2/) · [Sonatype page](https://central.sonatype.com/artifact/io.github.lecodev-26/nexusq) |
-| Kotlin | Maven `io.github.lecodev-26:nexusq-kotlin:4.1.2` — POM, JAR, sources and Javadocs verified on Maven Central — [artifact](https://repo.maven.apache.org/maven2/io/github/lecodev-26/nexusq-kotlin/4.1.2/) · [Sonatype page](https://central.sonatype.com/artifact/io.github.lecodev-26/nexusq-kotlin) |
-| C# / .NET | `dotnet add package Nexusq --version 4.1.2` — NuGet version index and downloadable `.nupkg` verified, including native runtime assets — [NuGet](https://www.nuget.org/packages/Nexusq/4.1.2) |
-| Swift / SwiftPM | `.package(url: "https://github.com/lecodev-26/nexus-q.git", from: "4.1.2")`, product `Nexusq` — current release tag [`v4.1.2`](https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.2). The v4.1.1 tag/provenance issue is historical and documented in `docs/V4_RELEASE.md`. |
-| Dart / Flutter | `dart pub add nexusq:^4.1.2` — [pub.dev](https://pub.dev/packages/nexusq/versions/4.1.2) |
-| Go | `go get github.com/lecodev-26/nexus-q/bindings/go/nexusq@v0.1.0` — independent Go module version `v0.1.0`; native runtime pin `4.1.2` verified against the published release manifest and SHA-256 checksums — [pkg.go.dev](https://pkg.go.dev/github.com/lecodev-26/nexus-q/bindings/go/nexusq) |
-| PHP | `composer require lecodev-26/nexusq:4.1.2` — Packagist v4.1.2 endpoint verified — [Packagist](https://packagist.org/packages/lecodev-26/nexusq) |
-| Ruby | `gem install nexusq -v 4.1.2` — RubyGems v4.1.2 endpoint verified — [RubyGems](https://rubygems.org/gems/nexusq/versions/4.1.2) |
+| Main library (all-in-one) | `cargo add nexusq@4.2.0` — [crates.io](https://crates.io/crates/nexusq) |
+| Core library | `cargo add nexusq-core@4.2.0` — [crates.io](https://crates.io/crates/nexusq-core) |
+| ML-KEM | `cargo add nexusq-ml-kem@4.2.0` — [crates.io](https://crates.io/crates/nexusq-ml-kem) |
+| ML-DSA | `cargo add nexusq-ml-dsa@4.2.0` — [crates.io](https://crates.io/crates/nexusq-ml-dsa) |
+| CLI | `cargo install nexusq-cli --version 4.2.0` — [crates.io](https://crates.io/crates/nexusq-cli) |
+| Server | `cargo install nexusq-server --version 4.2.0` — [crates.io](https://crates.io/crates/nexusq-server) |
 
-### Maven coordinates
+The `nexusq` metacrate groups the published Rust library crates (`nexusq-core`, `nexusq-kernels`, `nexusq-ml-kem`, `nexusq-ml-dsa`). The CLI and server are independently installable. Optional Rust modules and the experimental native backend have their own feature and publication boundaries; consult their crate documentation before enabling them.
 
-The following coordinates are published and can be used directly:
+### JavaScript / npm / WebAssembly
 
-```xml
-<dependency>
-  <groupId>io.github.lecodev-26</groupId>
-  <artifactId>nexusq</artifactId>
-  <version>4.1.2</version>
-</dependency>
+The independent WebAssembly package is published on npm as [`@nexusq/wasm@0.1.0`](https://www.npmjs.com/package/@nexusq/wasm):
+
+```bash
+npm install @nexusq/wasm
 ```
 
-```kotlin
-// Gradle Kotlin DSL
-implementation("io.github.lecodev-26:nexusq:4.1.2")
-implementation("io.github.lecodev-26:nexusq-kotlin:4.1.2")
+```js
+import init, { WasmSealedRecipientKeyPair, sealed_seal } from "@nexusq/wasm";
+
+await init();
 ```
 
-### Native runtime notes
+This version line is independent of the Rust `4.2.0` release. The package targets browsers and web bundlers; Node.js is not declared as a compatible runtime. It is experimental and not production-ready: Sealed v1 does not authenticate the sender, recipient keys are ephemeral with no persistence or private-key import/export, and the educational ML-KEM-768 demonstration API exposes the shared secret to JavaScript. There is no independent external audit or FIPS validation. See the [WASM package documentation](docs/playground/wasm-poc.md) for integration, CSP/MIME requirements and the full security limitations.
 
-- The Go, PHP, Ruby, TypeScript, Java (JNA), Kotlin (JNA) and Dart bindings are thin FFI wrappers over the C SDK (`libnexusq`). Follow the language-specific setup instructions in `bindings/` and [`docs/NATIVE_RUNTIME_PACKAGING.md`](docs/NATIVE_RUNTIME_PACKAGING.md); platform support and automatic runtime download behavior differ by SDK.
-- The Python package is a native extension module built from `crates/nexusq-py` (PyO3). The PyPI 4.1.2 upload currently contains an sdist, not a platform wheel.
-- The C#/.NET binding uses P/Invoke and the Swift binding links the C SDK through a Swift Package Manager system-library target. Ensure the native library is available as described in the relevant binding docs.
-- The C SDK is consumable directly from C and C++; build it from source with `cargo build -p nexusq-c --release` or use the C SDK package.
-- The GitHub release archive ships the CLI/server and native runtime assets; it is not a replacement for installing the C SDK development headers.
-- Registry availability is a distribution channel, not a security validation claim. See the security and assurance section below.
+### C / C++ / native interoperability
+
+Build the C ABI (`nexusq-c`) and the C++ wrapper (`nexusq-cpp`) from this repository's source. No prebuilt SDK runtime binaries are distributed with the [v4.2.0 GitHub release](https://github.com/lecodev-26/nexus-q/releases/tag/v4.2.0), the exposed surface is limited to the operations implemented by the C API, and no C ABI stability commitment is made. See [`crates/nexusq-c`](crates/nexusq-c/README.md), [`crates/nexusq-cpp`](crates/nexusq-cpp/README.md) and the [SDK guide](docs/user/SDK.md).
 
 <div align="center">
 
@@ -450,15 +522,17 @@ implementation("io.github.lecodev-26:nexusq-kotlin:4.1.2")
 
 ## Documentation
 
-User-facing documentation starts at [`docs/user/README.md`](docs/user/README.md), with a task-oriented [getting started guide](docs/user/GETTING_STARTED.md), [installation instructions](docs/user/INSTALLATION.md), [CLI guide](docs/user/CLI.md), [SDK guide](docs/user/SDK.md), and [troubleshooting guide](docs/user/TROUBLESHOOTING.md). Technical and reference documentation lives in `docs/`:
+User-facing documentation starts at [`docs/user/README.md`](docs/user/README.md), with a task-oriented [getting started guide](docs/user/GETTING_STARTED.md), [installation instructions](docs/user/INSTALLATION.md), [CLI guide](docs/user/CLI.md), [classical → hybrid → post-quantum migration guide](docs/user/MIGRATION.md), [SDK guide](docs/user/SDK.md), and [troubleshooting guide](docs/user/TROUBLESHOOTING.md). Technical and reference documentation lives in `docs/`:
 
 | Document | Covers |
 |---|---|
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | System design |
 | [THREAT_MODEL](docs/THREAT_MODEL.md) | What we protect against |
 | [CRYPTOGRAPHY](docs/CRYPTOGRAPHY.md) | Algorithms and rules |
+| [MIGRATION](docs/user/MIGRATION.md) | Classical → hybrid → post-quantum migration routes, capability matrix, verification and rollback |
 | [KEY_MANAGEMENT](docs/KEY_MANAGEMENT.md) | Key lifecycle |
 | [SECURITY_MODEL](docs/SECURITY_MODEL.md) | Security guarantees |
+| [STRIDE_THREAT_MODEL](docs/STRIDE_THREAT_MODEL.md) | STRIDE abuse cases, controls, evidence, and residual risks |
 | [STORAGE](docs/STORAGE.md) | Persistent formats |
 | [API](docs/API.md) | Public interfaces |
 | [POLICY](docs/POLICY.md) | Access control engine |
@@ -484,7 +558,7 @@ User-facing documentation starts at [`docs/user/README.md`](docs/user/README.md)
 
 ## Security and assurance
 
-V1–V4 are engineering version lines/snapshots, not proof of production readiness. A GitHub release does not imply an independent security audit, certification, FIPS validation, or production readiness; the same applies to registry publication, which is a distribution channel and not a validation claim. The V4 native backend remains experimental and opt-in; it is wired into `nexusq-core` behind the `native-backend` feature but is not enabled by default in the core, CLI, server, or SDKs. The performance gate result applies to the benchmarked backend and must not be read as an end-to-end application performance claim. Check [current `main` CI](https://github.com/lecodev-26/nexus-q/actions) before relying on any validation statement.
+V1–V4 are engineering version lines/snapshots, not proof of production readiness. A GitHub release does not imply an independent security audit, certification, FIPS validation, or production readiness; the same applies to registry publication, which is a distribution channel and not a validation claim. The V4 native backend is wired into `nexusq-core` behind the `native-backend` feature, which is a default feature of core, CLI and server since #245 (RustCrypto fallback via `--no-default-features`). The performance gate result applies to the benchmarked backend and must not be read as an end-to-end application performance claim. Check [current `main` CI](https://github.com/lecodev-26/nexus-q/actions) before relying on any validation statement.
 
 | ✅ Claimed and evidenced | ❌ Not claimed |
 |---|---|
@@ -495,27 +569,39 @@ V1–V4 are engineering version lines/snapshots, not proof of production readine
 | Security CI, SDK CI, benchmark CI and fuzz targets | Registry publication as an audit or production-readiness endorsement |
 | Published threat model and security model | Hardware isolation from the default software backend |
 
-Report suspected vulnerabilities privately through GitHub Security Advisories. See [`SECURITY.md`](SECURITY.md).
+Report suspected vulnerabilities through the [private GitHub Security Advisories form](https://github.com/lecodev-26/nexus-q/security/advisories/new), not in public issues. See [`SECURITY.md`](SECURITY.md) for the private-reporting process and safe public fallback.
+
+## Support NEXUS-Q
+
+NEXUS-Q is free and open-source software (MIT OR Apache-2.0). If it is useful to you, you can support its maintenance and development with a one-time tip or a monthly membership on Ko-fi: [ko-fi.com/nexusq](https://ko-fi.com/nexusq).
+
+Donations fund independent security audits, hosting and infrastructure, and full-time development of the Rust core, CLI, server and apps. Support is voluntary; the project stays free for everyone.
 
 ## Contributing
 
-Issues, reproducible bug reports, documentation improvements, and focused pull requests are welcome. Before opening a change:
+Contributions of code, tests, documentation, security research, reviews, and design feedback are welcome. **You do not need to contact the maintainer before opening a focused, non-sensitive Pull Request.**
 
-1. Read the [architecture](docs/ARCHITECTURE.md), [threat model](docs/THREAT_MODEL.md), [cryptographic rules](docs/CRYPTOGRAPHY.md), and [security policy](SECURITY.md) relevant to the change.
-2. Keep cryptographic primitives delegated to established libraries; do not introduce home-grown cryptography or silently change serialized formats.
-3. Add or update tests and documentation alongside behavior changes. For performance work, include reproducible measurements and preserve the benchmark conditions and raw evidence.
-4. Run the relevant local checks before submitting. A useful baseline for Rust changes is:
+- **New contributors:** start with [CONTRIBUTING.md](CONTRIBUTING.md) for the complete workflow and [AGENT.md](AGENT.md) for the repository map and detailed instructions for human and AI-assisted work.
+- **Find work:** browse [open issues](https://github.com/lecodev-26/nexus-q/issues), review [GitHub Discussions](https://github.com/lecodev-26/nexus-q/discussions), or propose a focused improvement in a PR.
+- **Open a change:** fork the repository, create a topic branch, and open a PR against main. GitHub provides a PR checklist automatically. Explain scope, security/correctness impact, compatibility, validation evidence, and limitations.
+- **Ask for help:** see [SUPPORT.md](SUPPORT.md), or ask in [Discussions](https://github.com/lecodev-26/nexus-q/discussions).
+- **Community standards:** participation follows [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Security vulnerabilities:** report them privately using [SECURITY.md](SECURITY.md), never in public issues, discussions, or PRs.
 
-   ```bash
-   cargo fmt --all -- --check
-   cargo test --workspace
-   cargo build --workspace --release
-   ```
+GitHub Actions is the authoritative validation for configured CI checks. Contributors should report exactly which local commands and Actions runs were executed; a green CI run is not an independent security audit or certification.
 
-   Run the checks applicable to the crates and SDKs you changed; CI remains the authoritative check for the full supported matrix.
-5. Describe security-impacting changes and compatibility implications clearly in the pull request. Never include secrets, private keys, vault contents, production credentials, or sensitive logs.
 
-Please report suspected vulnerabilities privately using the process in [`SECURITY.md`](SECURITY.md), rather than publishing exploitable details in a public issue.
+## Contributors
+
+NEXUS-Q is grateful to everyone who has contributed code, testing, documentation, and engineering improvements. The contributors below are recognized for changes merged into the repository; feedback and participation in Discussions are appreciated as well.
+
+- **[Khaten](https://github.com/kathennn)** — contributed security and reliability fixes across the vault, storage, cryptography, HSM, ACME, TSA, OCSP, high-availability, audit, and C SDK areas, including secret zeroization, fail-closed behavior, and safer resource handling.
+- **[Notrim](https://github.com/notrimmm)** — improved native-backend benchmark and evaluation tooling, including near-parity result handling, and locked the CIRCL adapter's Go dependencies for reproducible builds.
+- **[Mohammed Sinan Mk](https://github.com/mks-mk)** — clarified the cryptographic kernel's capabilities and documented upstream implementation provenance ([PR #191](https://github.com/lecodev-26/nexus-q/pull/191)).
+- **[dentimoer-official](https://github.com/dentimoer-official)** — strengthened X-Wing validation with official draft-11 test vectors, seed-injectable encapsulation for deterministic testing, and related documentation ([PR #185](https://github.com/lecodev-26/nexus-q/pull/185)).
+- **[Harshit Nagila](https://github.com/harshit3355)** — improved the CLI documentation with verified JSON output examples for health and backend status, clearer scripting error guidance, and corrected version-command examples ([PR #219](https://github.com/lecodev-26/nexus-q/pull/219)).
+
+Thank you for helping make NEXUS-Q more reliable, understandable, and useful.
 
 
 <div align="center">

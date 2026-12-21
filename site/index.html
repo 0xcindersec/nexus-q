@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>NEXUS-Q — Post-quantum cryptographic security engine</title>
-<meta name="description" content="NEXUS-Q is an open source Rust engine that protects data, keys and identities with post-quantum cryptography (ML-KEM, ML-DSA), a tamper-evident audit log and an honest account of what it does and does not prove.">
-<meta property="og:title" content="NEXUS-Q — Post-quantum cryptographic security engine">
-<meta property="og:description" content="Open source Rust engine for protecting data, keys and identities. ML-KEM-768 + X25519, ML-DSA-65, vaults, audit log, SDKs. No independent audit implied.">
+<title>NEXUS-Q | Self-Hosted Rust Toolkit for Post-Quantum Migration</title>
+<meta name="description" content="NEXUS-Q is a self-hosted Rust toolkit for post-quantum migration: cryptographic inventory, hybrid TLS 1.3, encrypted vault workflows, CLI/server, ML-KEM, ML-DSA and a browser playground.">
+<meta property="og:title" content="NEXUS-Q | Self-Hosted Rust Toolkit for Post-Quantum Migration">
+<meta property="og:description" content="Self-hosted Rust toolkit for post-quantum migration: inventory classical cryptography, run hybrid TLS, manage an encrypted vault and try ML-KEM/ML-DSA in your browser.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NEXUS-Q">
 <meta property="og:url" content="https://nexus-q.link/">
@@ -15,23 +15,23 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="NEXUS-Q: post-quantum cryptographic security engine">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="NEXUS-Q — Post-quantum cryptographic security engine">
-<meta name="twitter:description" content="Open source Rust engine for protecting data, keys and identities with ML-KEM and ML-DSA. No independent audit implied.">
+<meta name="twitter:title" content="NEXUS-Q | Self-Hosted Rust Toolkit for Post-Quantum Migration">
+<meta name="twitter:description" content="Self-hosted Rust toolkit for post-quantum migration, hybrid TLS, cryptographic inventory, ML-KEM and ML-DSA.">
 <meta name="twitter:image" content="https://nexus-q.link/og.jpg">
-<link rel="canonical" href="https://nexus-q.link/">
+<link rel="canonical" href="https://nexus-q.link/"><link rel="alternate" hreflang="en" href="https://nexus-q.link/">
 <meta name="google-site-verification" content="uxWm8El2GOsP6QysZ7LhFuo-IBxQUeFpS2Lgpgq3T5I" />
-<meta name="keywords" content="post-quantum cryptography, ML-KEM, ML-DSA, Kyber, Dilithium, FIPS 203, FIPS 204, Rust, encryption, key management, vault">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nexus-q.link/#website","url":"https://nexus-q.link/","name":"NEXUS-Q","alternateName":["NEXUS-Q PQC","NEXUS-Q post-quantum"],"description":"Open source Rust engine for protecting data, keys and identities with post-quantum cryptography.","inLanguage":"en","publisher":{"@id":"https://nexus-q.link/#org"}},{"@type":"Organization","@id":"https://nexus-q.link/#org","name":"NEXUS-Q","url":"https://nexus-q.link/","logo":{"@type":"ImageObject","url":"https://nexus-q.link/nexus-q-logo.png","width":192,"height":192},"founder":{"@type":"Person","name":"lecodev-26","url":"https://github.com/lecodev-26"},"sameAs":["https://github.com/lecodev-26/nexus-q"]},{"@type":"SoftwareSourceCode","name":"NEXUS-Q","description":"Post-quantum cryptographic security engine written in Rust for protecting data, keys and identities.","url":"https://nexus-q.link/","codeRepository":"https://github.com/lecodev-26/nexus-q","programmingLanguage":"Rust","license":["https://opensource.org/license/mit","https://www.apache.org/licenses/LICENSE-2.0"],"author":{"@type":"Person","name":"lecodev-26","url":"https://github.com/lecodev-26"},"@id":"https://nexus-q.link/#software","image":"https://nexus-q.link/og.jpg","publisher":{"@id":"https://nexus-q.link/#org"}}]}</script>
+<meta name="keywords" content="post-quantum cryptography, Rust PQC library, open source PQC, Rust cryptography, Cargo crates, C ABI, C++ interoperability, ML-KEM, ML-DSA, Kyber, Dilithium, FIPS 203, FIPS 204, quantum-resistant encryption, post-quantum API, key management, vault">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nexus-q.link/#website","url":"https://nexus-q.link/","name":"NEXUS-Q","alternateName":["NEXUS-Q PQC","NEXUS-Q post-quantum","NEXUS-Q PQC SDK"],"description":"Open-source Rust post-quantum cryptography engine with ML-KEM, ML-DSA, libraries, CLI, server and C ABI/C++ native interoperability.","inLanguage":"en","publisher":{"@id":"https://nexus-q.link/#org"}},{"@type":"Organization","@id":"https://nexus-q.link/#org","name":"NEXUS-Q","url":"https://nexus-q.link/","logo":{"@type":"ImageObject","url":"https://nexus-q.link/nexus-q-logo.webp","width":192,"height":192},"founder":{"@type":"Person","name":"lecodev-26","url":"https://github.com/lecodev-26"},"sameAs":["https://github.com/lecodev-26/nexus-q"]},{"@type":"SoftwareSourceCode","name":"NEXUS-Q","description":"Post-quantum cryptographic security engine written in Rust for protecting data, keys and identities.","url":"https://nexus-q.link/","codeRepository":"https://github.com/lecodev-26/nexus-q","programmingLanguage":"Rust","license":["https://opensource.org/license/mit","https://www.apache.org/licenses/LICENSE-2.0"],"author":{"@type":"Person","name":"lecodev-26","url":"https://github.com/lecodev-26"},"@id":"https://nexus-q.link/#software","image":"https://nexus-q.link/og.jpg","publisher":{"@id":"https://nexus-q.link/#org"}}]}</script>
 <meta name="application-name" content="NEXUS-Q">
 <meta name="theme-color" content="#06080b">
 <link rel="icon" href="https://nexus-q.link/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="48x48" href="https://nexus-q.link/favicon-48.png">
 <link rel="icon" type="image/png" sizes="96x96" href="https://nexus-q.link/favicon-96.png">
-<link rel="icon" type="image/png" sizes="192x192" href="https://nexus-q.link/nexus-q-logo.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://nexus-q.link/nexus-q-logo.webp">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=optional" rel="stylesheet">
 <style>
 :root{--bg:#06080b;--fg:#eaf0f4;--mut:#8a97a3;--line:#1b242d;--card:#0c1117;--acc:#5cf2d6;--acc2:#8b7bff;--ink:#04110e;--warn:#ffb454;--bad:#ff7a7a;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -93,6 +93,8 @@ h2{font-size:clamp(40px,6.4vw,84px);margin-bottom:22px;max-width:18ch}
 .sec-lead{max-width:66ch;color:var(--mut);font-size:clamp(16px,1.7vw,19px);margin-bottom:44px}
 .grid{display:grid;gap:18px}
 .g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:repeat(2,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+#apps .app-home-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}#apps .app-home-tools{grid-column:1/-1}
+@media(max-width:620px){#apps .app-home-grid{grid-template-columns:minmax(0,1fr)}#apps .app-home-tools{grid-column:auto}}
 @media (max-width:900px){.g3,.g4{grid-template-columns:1fr 1fr}}
 @media (max-width:620px){.g3,.g2,.g4{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px;transition:transform .3s,border-color .3s}
@@ -108,7 +110,7 @@ h2{font-size:clamp(40px,6.4vw,84px);margin-bottom:22px;max-width:18ch}
 .step:nth-child(2):before{animation-delay:1.2s}.step:nth-child(3):before{animation-delay:2.4s}.step:nth-child(4):before{animation-delay:3.6s}.step:nth-child(5):before{animation-delay:4.8s}
 @keyframes fill{0%{transform:scaleX(0)}12%,40%{transform:scaleX(1)}60%,100%{transform:scaleX(0);transform-origin:right}}
 .step .n{font:500 12px "JetBrains Mono",monospace;color:var(--acc)}
-.step h4{font-size:17px;margin:6px 0 6px}
+.step h3{font-size:17px;margin:6px 0 6px}
 .step p{font-size:13.5px;color:var(--mut);line-height:1.5}
 @media (max-width:900px){.flow{grid-template-columns:1fr 1fr}}
 @media (max-width:560px){.flow{grid-template-columns:1fr}}
@@ -153,7 +155,7 @@ h2{font-size:clamp(40px,6.4vw,84px);margin-bottom:22px;max-width:18ch}
 :root[data-theme="light"] .code{background:#0e151b}
 @media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .code{background:#0e151b}}
 .code pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.7;color:#d7e3ea}
-.code .c{color:#6b7c88}
+.code .c{color:#8a9aa6}
 .copy{position:absolute;top:10px;right:10px;border:1px solid #26333d;background:#0b1319;color:#9fb0bc;border-radius:8px;font:500 12px "Instrument Sans",sans-serif;padding:5px 11px;cursor:pointer}
 .copy:hover{color:#fff;border-color:#5cf2d6}
 .qs{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:start}
@@ -161,7 +163,7 @@ h2{font-size:clamp(40px,6.4vw,84px);margin-bottom:22px;max-width:18ch}
 .docs a{display:flex;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 18px;transition:all .2s;font-weight:500}
 .docs a span{color:var(--mut);font-weight:400;font-size:13px;text-align:right}
 .docs a:hover{border-color:var(--acc);transform:translateX(3px)}
-.lk{color:var(--acc)}
+.lk{color:var(--acc);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 22px;margin-bottom:10px}
 summary{cursor:pointer;padding:18px 0;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:16px}
 summary::-webkit-details-marker{display:none}
@@ -194,6 +196,7 @@ footer{border-top:1px solid var(--line);padding:40px 0 60px;color:var(--mut);fon
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;align-items:center}.footer-links{display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:flex-end}.footer-links a:hover{color:var(--acc)}@media(max-width:700px){footer .wrap{align-items:flex-start;flex-direction:column}.footer-links{justify-content:flex-start}}
 .rv{opacity:0;transform:translateY(28px);transition:opacity .8s,transform .8s}.rv.on{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.bar{transition:none}}
+@media (pointer:coarse){.rv{opacity:1;transform:none;transition:none}}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 img,svg,canvas{max-width:100%}
 .grid>*,.qs>*,.yn>*,.flow>*,.tl>*{min-width:0}
@@ -218,9 +221,9 @@ h2{font-size:clamp(36px,10vw,60px);max-width:none}
 @media (max-width:380px){.btn{padding:9px 14px;font-size:13px}}
 
 /* NEXUS-Q visual refresh: precise graphite panels, fine grid and explicit theme picker */
-:root{--bg:#101112;--fg:#f4f4f5;--mut:#b0b0b5;--line:#303034;--card:#19191c;--acc:#f2f2f4;--acc2:#bfc0c6;--ink:#111113;--warn:#e8bd73;--bad:#ff8989}
-:root[data-theme="light"]{--bg:#f4f4f2;--fg:#171719;--mut:#626269;--line:#d7d7d4;--card:#fff;--acc:#202024;--acc2:#65656e;--ink:#fff;--warn:#99651d;--bad:#b3261e}
-:root[data-theme="dark"]{--bg:#101112;--fg:#f4f4f5;--mut:#b0b0b5;--line:#303034;--card:#19191c;--acc:#f2f2f4;--acc2:#bfc0c6;--ink:#111113;--warn:#e8bd73;--bad:#ff8989}
+:root{--bg:#101112;--fg:#f4f4f5;--mut:#b0b0b5;--line:#303034;--card:#19191c;--acc:#d9b96a;--acc2:#f0d99a;--ink:#17130a;--warn:#e8bd73;--bad:#ff8989}
+:root[data-theme="light"]{--bg:#f4f4f2;--fg:#171719;--mut:#626269;--line:#d7d7d4;--card:#fff;--acc:#9b7428;--acc2:#c9a84c;--ink:#fff;--warn:#99651d;--bad:#b3261e}
+:root[data-theme="dark"]{--bg:#101112;--fg:#f4f4f5;--mut:#b0b0b5;--line:#303034;--card:#19191c;--acc:#d9b96a;--acc2:#f0d99a;--ink:#17130a;--warn:#e8bd73;--bad:#ff8989}
 body{background-color:var(--bg);background-image:linear-gradient(to right,color-mix(in srgb,var(--fg) 4%,transparent) 1px,transparent 1px),linear-gradient(to bottom,color-mix(in srgb,var(--fg) 4%,transparent) 1px,transparent 1px);background-size:22px 22px}
 nav{background:color-mix(in srgb,var(--bg) 92%,transparent);border:1px solid var(--line);border-radius:10px;top:max(14px,env(safe-area-inset-top,0px));left:max(16px,calc((100vw - 1120px)/2));right:max(16px,calc((100vw - 1120px)/2));box-shadow:0 10px 36px #0002}
 nav .wrap{height:68px;max-width:none;padding:0 26px}.logo{font-family:"Instrument Sans",sans-serif;font-weight:700;letter-spacing:.1em;font-size:21px}.logo img{width:32px;height:32px;object-fit:contain;border-radius:6px}.logo i{background:var(--fg);color:var(--bg)}
@@ -244,48 +247,168 @@ section{padding:clamp(48px,6vw,76px) 0}.eyebrow{font:700 12px "Instrument Sans",
 @media(max-width:380px){.links.open{padding:10px;gap:6px}.links a,.links .mo{padding:9px;font-size:13px}}
 
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}#cv{display:none}}
+
+
+/* Community links in the homepage hero */
+.community{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 30px;padding:14px 16px;border:1px solid var(--line);border-radius:6px;background:color-mix(in srgb,var(--card) 88%,transparent);max-width:900px}
+.community-copy{display:flex;flex:1 1 250px;flex-direction:column;gap:2px;margin-right:8px}
+.community-copy strong{font-size:16px;color:var(--fg)}
+.community-copy>span:last-child{font-size:12px;color:var(--mut)}
+.community-kicker{font:700 10px "JetBrains Mono",monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--mut)}
+.community-link{display:flex;align-items:center;gap:10px;min-width:148px;padding:9px 12px;border:1px solid var(--line);border-radius:5px;background:var(--bg);transition:border-color .2s,transform .2s}
+.community-link:hover{border-color:var(--fg);transform:translateY(-2px);color:var(--fg)}
+.community-link img{width:30px;height:30px;object-fit:contain;flex:none}
+.community-link span{display:flex;flex-direction:column;line-height:1.3}
+.community-link strong{font-size:14px;color:var(--fg)}
+.community-link small{font-size:11px;color:var(--mut)}
+@media(max-width:700px){.community{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;margin-bottom:24px}.community-copy{grid-column:1/-1;margin:0 0 3px}.community-link{min-width:0;padding:9px 8px;gap:8px}.community-link img{width:26px;height:26px}.community-link small{font-size:10px}}
+
+</style>
+
+<style>
+#github-activity .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:24px 0}
+#github-activity .metric{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+#github-activity .metric strong{display:block;font:38px Anton,Impact,sans-serif;line-height:1.15;color:var(--acc);overflow-wrap:anywhere}
+#github-activity .metric span,#github-activity .status{font-size:12px;color:var(--mut)}
+#github-activity .status{margin:10px 0}
+#github-activity h2 em{font-style:normal;color:var(--acc)}
+@media(max-width:700px){#github-activity .metrics{grid-template-columns:1fr 1fr}#github-activity .metric{padding:14px}#github-activity .metric strong{font-size:30px}}
+</style>
+<link rel="stylesheet" href="/nexus-global.css">
+<!-- NEXUS-Q analytics: Google Tag Manager is loaded only after analytics consent. -->
+<script>
+window.dataLayer=window.dataLayer||[];
+function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',functionality_storage:'granted',security_storage:'granted'});
+gtag('js',new Date());
+window.nqLoadGTM=function(){if(window.__nqGtmLoaded)return;window.__nqGtmLoaded=true;gtag('consent','update',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtm.js?id=GTM-PMTD89PQ';document.head.appendChild(s);};
+try{if(localStorage.getItem('nq-analytics-consent')==='granted')window.nqLoadGTM();}catch(e){}
+</script>
+<link rel="stylesheet" href="/nq-analytics-consent.css">
+  <link rel="stylesheet" href="/nq-bot-widget.css">
+
+<style id="nq-gold-brand-refresh">
+:root{--acc:#d9b96a;--acc2:#f0d99a;--warn:#e8bd73}
+:root[data-theme="dark"]{--acc:#d9b96a;--acc2:#f0d99a;--warn:#e8bd73}
+:root[data-theme="light"]{--acc:#9b7428;--acc2:#c9a84c;--warn:#99651d}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]){--acc:#9b7428;--acc2:#c9a84c;--warn:#99651d}}
+.brand-banner{display:block;width:min(100%,1080px);height:auto;max-height:420px;object-fit:contain;margin:0 auto 28px;border:1px solid color-mix(in srgb,var(--acc) 48%,var(--line));border-radius:8px;box-shadow:0 16px 54px color-mix(in srgb,var(--acc) 12%,transparent);background:#080808}
+.logo img{border:1px solid color-mix(in srgb,var(--acc) 55%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--acc) 18%,transparent)}
+.logo i{background:var(--acc);color:#17130a}
+.btn.p,.sdk-link.primary{background:linear-gradient(135deg,#f0d99a,#c9a84c);border-color:#c9a84c;color:#17130a;box-shadow:0 3px 14px #c9a84c26}
+.btn.p:hover,.sdk-link.primary:hover{background:linear-gradient(135deg,#f7e8bd,#d9b96a);border-color:#f0d99a;color:#17130a}
+.btn:hover,.tg:hover,.docs a:hover,.community-link:hover{border-color:var(--acc)}
+.theme-choice[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#17130a}
+.theme-picker{border-color:color-mix(in srgb,var(--acc) 36%,var(--line))}
+.chip{border-color:color-mix(in srgb,var(--acc) 40%,var(--line))}
+.chip b{background:var(--acc);box-shadow:0 0 10px color-mix(in srgb,var(--acc) 60%,transparent)}
+h1 em,h2 em{color:var(--acc)}
+.stats b,.eyebrow,.step .n,.ver .tag,.lk{color:var(--acc)}
+.card:hover,.ver.cur,.sdk-card[open],.panel:focus-within{border-color:color-mix(in srgb,var(--acc) 65%,var(--line))}
+.step:before{background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.copy:hover{border-color:var(--acc);color:var(--acc)}
+@media(max-width:700px){.brand-banner{max-height:230px;margin-bottom:22px;border-radius:6px}}
+@media(prefers-reduced-motion:reduce){.brand-banner{box-shadow:none}}
 </style>
 </head>
 <body>
 <nav><div class="wrap">
-<a class="logo notranslate" translate="no" href="#top"><img src="/nexus-q-logo.png" alt="" width="30" height="30">NEXUS-Q</a>
-<div class="links" id="menu"><a href="#overview">Overview</a><a href="#release">v4.1.2 release</a><a href="/news">News</a><a href="#how">How it works</a><a href="#crypto">Crypto</a><a href="#packages">Packages</a><a href="#benchmarks">Benchmarks</a><a href="#versions">Versions</a><a href="#quickstart">Quick start</a><a href="#docs">Documentation</a><a href="#contribute">Contribute</a><a href="#faq">FAQ</a><a class="mo" href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">GitHub</a></div>
-<div class="navr"><div class="theme-picker" role="group" aria-label="Choose color theme"><button class="theme-choice" id="theme-light" type="button" aria-pressed="false" title="Use light mode">☀ Claro</button><button class="theme-choice" id="theme-dark" type="button" aria-pressed="false" title="Use dark mode">☾ Oscuro</button></div><a class="btn p" href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">GitHub</a><button class="mb" id="mb" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+<a class="logo notranslate" translate="no" href="#top"><img src="/nexus-q-logo-64.webp" alt="" width="30" height="30">NEXUS-Q</a>
+<div class="links" id="menu"><a href="#overview">Overview</a><a href="#release">v4.2.0 release</a><a href="/news">News</a><a href="/playground">Playground</a><a href="/apps">Apps</a><a href="#how">How it works</a><a href="/architecture">Architecture</a><a href="#crypto">Crypto</a><a href="#packages">Packages</a><a href="#benchmarks">Benchmarks</a><a href="/benchmarks">Benchmark lab</a><a href="#versions">Versions</a><a href="#quickstart">Quick start</a><a href="#docs">Documentation</a><a href="/community">Community</a><a href="/contributors">Contributors</a><a href="#faq">FAQ</a></div>
+<div class="navr"><div class="theme-picker" role="group" aria-label="Choose color theme"><button class="theme-choice" id="theme-light" type="button" aria-pressed="false" title="Use light mode">☀ Light</button><button class="theme-choice" id="theme-dark" type="button" aria-pressed="false" title="Use dark mode">☾ Dark</button></div><a class="btn p" href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">GitHub</a><button class="mb" id="mb" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
 </div></nav>
 
 <header class="hero" id="top">
 <canvas id="cv" aria-hidden="true"></canvas>
 <div class="wrap">
-<span class="chip"><b></b>v4.1.2 release · Oct 22, 2026 · independent audit not claimed</span>
+<img class="brand-banner" src="/assets/brand/nexus-q-banner-animado.svg" alt="NEXUS-Q — post-quantum cryptographic security engine" width="1200" height="630" fetchpriority="high" decoding="async">
+<span class="chip"><b></b>v4.2.0 release · Dec 11, 2026 · independent audit not claimed</span>
 <h1 class="d">Post-quantum security, <em>built in the open.</em></h1>
-<p class="lead">NEXUS-Q is a Rust cryptographic engine for protecting <strong>data, keys and identities</strong> with ML-KEM, ML-DSA, a tamper-evident audit log and a growing PKI/SDK ecosystem. Version 4.1.2 adds certificate lifecycle, signing, timestamping, runtime and high-availability capabilities—with security limitations stated explicitly.</p>
-<p class="aud"><strong>Built for</strong> developers and teams who embed cryptography in applications and servers that must protect secrets for the long term.</p>
+<p class="lead">NEXUS-Q is a <strong>self-hosted Rust toolkit for post-quantum migration</strong>: inventory classical cryptography, run hybrid TLS 1.3 (X25519MLKEM768), manage an encrypted vault and key lifecycle, and try ML-KEM/ML-DSA in your browser—without assembling five separate libraries.</p>
+<p class="aud"><strong>Built for</strong> developers and teams evaluating or piloting post-quantum migration on infrastructure they control. <strong>Your server. Your keys. Your data.</strong></p>
 <p class="by">Maintained by <a class="lk" href="https://github.com/lecodev-26" target="_blank" rel="noopener">lecodev-26</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/graphs/contributors" target="_blank" rel="noopener">contributors</a></p>
-<div class="cta"><a class="btn p" href="#quickstart">Quick start</a><a class="btn" href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">View repository</a><a class="btn" href="https://github.com/lecodev-26/nexus-q/releases/latest" target="_blank" rel="noopener">Latest release</a><a class="btn" href="#contribute">Contribute</a></div>
-<div class="stats"><div><b>4.1.2</b><span>GitHub release · release designation</span></div><div><b>241</b><span>normalized Arena measurements in the v4.1.0 benchmark record</span></div>
-<div><b>Success</b><span>tag-gated v4.1.2 release workflow on exact commit</span></div><div><b>Opt-in</b><span>native backend is experimental; normal production paths default to RustCrypto</span></div></div>
+<div class="cta"><a class="btn p" href="#quickstart">Quick start</a><a class="btn" href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">View repository</a><a class="btn" href="https://github.com/lecodev-26/nexus-q/releases/latest" target="_blank" rel="noopener">Latest release</a><a class="btn" href="/community">Community</a><a class="btn" href="https://ko-fi.com/nexusq" target="_blank" rel="noopener">Support</a></div>
+<div class="community" aria-label="Join the NEXUS-Q community">
+  <div class="community-copy"><span class="community-kicker">/ community</span><strong>Join the NEXUS-Q community</strong><span>Follow updates, ask questions and connect with the project.</span></div>
+  <a class="community-link discord" href="https://discord.gg/AJ9tgcapd" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.simpleicons.org/discord/5865F2" alt="" width="30" height="30" loading="lazy"><span><strong>Discord</strong><small>Join the server ↗</small></span>
+  </a>
+  <a class="community-link telegram" href="https://t.me/+-bBMs_LOz8AxMTk0" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.simpleicons.org/telegram/26A5E4" alt="" width="30" height="30" loading="lazy"><span><strong>Telegram</strong><small>Join the group ↗</small></span>
+  </a>
+</div>
+<div class="stats"><div><b>4.2.0</b><span>GitHub release · release designation</span></div><div><b>241</b><span>normalized Arena measurements in the v4.1.0 benchmark record</span></div>
+<div><b>Success</b><span>tag-gated v4.2.0 release workflow on exact commit</span></div><div><b>Opt-in</b><span>native backend is experimental; normal production paths default to RustCrypto</span></div></div>
 </div>
 </header>
+<main id="main">
+
+
+
+<section id="when-to-use"><div class="wrap">
+<div class="eyebrow rv">/ fit / honest limits</div>
+<h2 class="d rv">When to use NEXUS-Q — <em>and when not to yet.</em></h2>
+<p class="sec-lead rv">NEXUS-Q is a practical, open-source option to evaluate and pilot for post-quantum migration. It is not a FIPS-validated module, an independently audited product or a formally verified primitive, and it does not make a blanket production-readiness claim.</p>
+<div class="yn">
+<div class="card y rv"><h3>Use NEXUS-Q when you want to…</h3><ul>
+<li>Find classical cryptography that needs migrating with <code>nexusq inventory</code>, without copying private-key material.</li>
+<li>Run and verify hybrid TLS 1.3 key establishment with X25519MLKEM768 on your own server.</li>
+<li>Use one Rust toolkit for vault, keys, CLI, server, ML-KEM and ML-DSA workflows.</li>
+<li>Try Sealed encryption and ML-DSA-65 signing in the <a class="lk" href="/playground">browser Playground</a> before integrating anything.</li>
+<li>Keep deployment self-hosted and perform your own security review against the documented threat model.</li>
+</ul></div>
+<div class="card n rv"><h3>Do not choose it yet if you require…</h3><ul>
+<li>FIPS 140-3 validation or another certified cryptographic module — evaluate AWS-LC / aws-lc-rs for that requirement.</li>
+<li>An independent external audit or formal verification — evaluate a formally verified primitive such as libcrux where that is the deciding factor.</li>
+<li>Complete post-quantum certificate authentication by default: hybrid TLS key establishment does not by itself make classical certificate authentication post-quantum.</li>
+<li>A turnkey regulated-production product without your own security, deployment and compliance review.</li>
+</ul></div>
+</div>
+<p class="sec-lead rv" style="margin-top:24px">Start with the <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/user/MIGRATION.md" target="_blank" rel="noopener">migration guide</a>, <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/INVENTORY.md" target="_blank" rel="noopener">inventory documentation</a>, <a class="lk" href="/benchmarks">benchmark evidence</a> and <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/THREAT_MODEL.md" target="_blank" rel="noopener">threat model</a>.</p>
+</div></section>
+
+<section class="section" id="github-activity"><div class="wrap"><div class="eyebrow">/ open source / live repository</div><h2>Project activity, <em>from GitHub.</em></h2><p>Live public repository metadata. Counts are supplied by GitHub and may be temporarily unavailable due to API limits.</p><div class="metrics"><div class="metric"><strong data-repo="stars">—</strong><span>Stars</span></div><div class="metric"><strong data-repo="forks">—</strong><span>Forks</span></div><div class="metric"><strong data-repo="issues">—</strong><span>Open issues &amp; PRs</span></div><div class="metric"><strong data-repo="updated">—</strong><span>Last push</span></div><div class="metric"><strong data-repo="release">—</strong><span>Latest release</span></div><div class="metric"><strong data-repo="contributors">—</strong><span>Contributors</span></div></div><p class="status" data-repo-status aria-live="polite">Loading public GitHub data…</p><div class="actions"><a class="btn primary" href="/architecture">Explore architecture</a><a class="btn" href="/benchmarks">Benchmark evidence</a><a class="btn" href="/contributors">Meet contributors</a></div></div></section>
+<script>
+const repo="lecodev-26/nexus-q";
+const fmt=n=>new Intl.NumberFormat("en-US").format(n);
+const dateText=s=>{const d=new Date(s);return Number.isNaN(d.getTime())?s:d.toLocaleDateString("en-US",{year:"numeric",month:"short",day:"numeric"});};
+async function loadRepo(){
+ const status=document.querySelector("[data-repo-status]");
+ const endpoints=["https://api.github.com/repos/"+repo,"https://api.github.com/repos/"+repo+"/releases/latest","https://api.github.com/repos/"+repo+"/contributors?per_page=100"];
+ const results=await Promise.allSettled(endpoints.map(url=>fetch(url,{headers:{Accept:"application/vnd.github+json"}}).then(r=>{if(!r.ok)throw new Error("GitHub API "+r.status);return r.json();})));
+ const [project,release,contributors]=results;
+ if(project.status==="fulfilled"){
+  const d=project.value;
+  for(const [key,val] of Object.entries({stars:fmt(d.stargazers_count),forks:fmt(d.forks_count),issues:fmt(d.open_issues_count),updated:dateText(d.pushed_at)}))document.querySelectorAll('[data-repo="'+key+'"]').forEach(el=>el.textContent=val);
+ }
+ if(release.status==="fulfilled")document.querySelectorAll('[data-repo="release"]').forEach(el=>el.textContent=release.value.tag_name||"—");
+ if(contributors.status==="fulfilled")document.querySelectorAll('[data-repo="contributors"]').forEach(el=>el.textContent=fmt(contributors.value.length));
+ const ok=results.some(x=>x.status==="fulfilled");
+ if(status)status.textContent=ok?("Live data from the public GitHub API."):("GitHub data is temporarily unavailable. Visit the repository.");
+}
+loadRepo();
+</script>
+<section id="apps"><div class="wrap"><div class="eyebrow rv">/ ecosystem / applications</div><h2 class="d rv">Explore NEXUS-Q <em>apps.</em></h2><p class="sec-lead rv">Choose a local-first password manager, encrypted file sharing, post-quantum document signing, encrypted desktop storage or the collection of 25 command-line tools.</p><div class="grid app-home-grid" style="margin-top:18px"><article class="card rv"><h3>NEXUS-Q Sign</h3><p>Sign and verify documents locally with detached post-quantum ML-DSA-65 signatures. Original files stay untouched; signatures are stored separately as <code>.nqsig</code> files. Early access v0.1.0.</p><p style="margin-top:14px"><a class="lk" href="/apps/sign">Open Sign app page →</a></p></article><article class="card rv"><h3>NEXUS-Q Vault</h3><p>Vault 0.2.0 adds configurable automatic locking, cancellable operations, recipient-encrypted file sharing, expanded localization and improved backup recovery. Early access.</p><p style="margin-top:14px"><a class="lk" href="/apps/vault">Open Vault app page →</a></p></article><article class="card rv"><h3>NEXUS-Q Password</h3><p>Your credentials. Your control. A local-first desktop password manager with an encrypted vault, secure password generator and encrypted backups. First public release v0.1.0.</p><p style="margin-top:14px"><a class="lk" href="/apps/password">Open Password app page →</a></p></article><article class="card rv"><h3>NEXUS-Q Share</h3><p>Secure. Encrypted. Private. Encrypt files locally before sharing them, check SHA-256 integrity and transfer encrypted containers over a trusted LAN. First public release v0.1.0.</p><p style="margin-top:14px"><a class="lk" href="/apps/share">Open Share app page →</a></p></article><article class="card app-home-tools rv"><h3>NEXUS-Q Tools · 25 CLI tools</h3><p>Independent Rust commands for diagnostics, files, manifests, integrity, signatures, backups and developer workflows.</p><p style="margin-top:14px"><a class="lk" href="/apps/tools">Explore the 25 tools →</a></p></article></div><p class="app-note"><a class="lk" href="/apps">View all NEXUS-Q apps →</a></p></div></section>
 
 <section id="release"><div class="wrap">
-<div class="eyebrow rv">/ latest release · 2026-10-22</div>
-<h2 class="d rv">v4.1.2 release: what changed</h2>
-<p class="sec-lead rv">The GitHub release <a class="lk" href="https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.2" target="_blank" rel="noopener">NEXUS-Q v4.1.2</a> consolidates the 4.1.2 development cycle across the Rust core, PKI, signing, SDKs and native runtime distribution. It is a published release—not a claim of independent certification or production readiness.</p>
+<div class="eyebrow rv">/ latest release · 2026-12-11</div>
+<h2 class="d rv">v4.2.0 release: what changed</h2>
+<p class="sec-lead rv">The GitHub release <a class="lk" href="https://github.com/lecodev-26/nexus-q/releases/tag/v4.2.0" target="_blank" rel="noopener">NEXUS-Q v4.2.0</a> adds native hybrid TLS 1.3 (X25519MLKEM768) and a classical-cryptography inventory (<code>nexusq inventory</code>) for migration planning, and publishes the routine Rust crates—including <code>nexusq-x509</code> and the first <code>nexusq-inventory</code> release—on crates.io. It is a published release—not a claim of independent certification or production readiness.</p>
 <div class="grid g3">
+<div class="card rv"><h3>Hybrid TLS 1.3</h3><p>Native hybrid TLS 1.3 with the X25519MLKEM768 group, with interoperability verification completed 8/8, including an external test against a physical host.</p></div>
+<div class="card rv"><h3>Classical-cryptography inventory</h3><p><code>nexusq inventory</code> finds classical cryptography that needs migrating, classifying private keys from exterior metadata only—without copying or processing private material.</p></div>
 <div class="card rv"><h3>Post-quantum PKI</h3><p>PQC X.509 certificate issuance, OCSP responses and CRL publication, plus ACME, EST and CMPv2 enrollment workflows.</p></div>
-<div class="card rv"><h3>Signing and timestamping</h3><p>PKCS#11-based ML-DSA signing integration, M-of-N signing ceremonies and RFC 3161 timestamp tokens using ML-DSA.</p></div>
-<div class="card rv"><h3>Availability and administration</h3><p>Tenant-scoped CA/OCSP replication and recovery, role-based access control, encrypted backups and audit logging.</p></div>
-<div class="card rv"><h3>SDKs and runtime</h3><p>Consolidated Rust/C, Python, .NET, TypeScript, Java/Kotlin, Swift, Go, Ruby, PHP and Dart integration, with version-matched runtime assets and SHA-256 checks where supported.</p></div>
-<div class="card rv"><h3>v4.1.2 release evidence</h3><p>The tag-gated workflow completed successfully on commit <code>8735e553</code>: the release gate, cross-platform builds, SDK smoke, reproducible packaging, runtime artifacts, provenance, checksums, artifact attestation and GitHub release publication passed. Automated checks cover tested configurations; they do not prove that vulnerabilities are absent.</p><p style="margin-top:10px"><a class="lk" href="https://github.com/lecodev-26/nexus-q/actions/runs/40598965703" target="_blank" rel="noopener">v4.1.2 release workflow</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/actions/runs/40458251043" target="_blank" rel="noopener">Rust 1.88 MSRV CI</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.2" target="_blank" rel="noopener">Published release</a></p></div>
-<div class="card n rv"><h3>Historical v4.1.1 provenance caveat</h3><p>The historical v4.1.1 tag moved to current <code>main</code>, but <code>nexusq-v4.1.1-provenance.json</code> and the previously published release assets still identify commit <code>5dd564d</code>. Do not assume the mutable tag and those historical assets describe the same source snapshot.</p><p style="margin-top:10px"><a class="lk" href="https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.1" target="_blank" rel="noopener">Review historical release assets</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/README.md" target="_blank" rel="noopener">Full project status in README</a></p></div>
+<div class="card rv"><h3>Rust ecosystem and native interfaces</h3><p>Rust is the sole active development ecosystem for the core, libraries, CLI, server and routine crate releases. C ABI/C++ remain available for native interoperability; other language bindings are historical and in Maintenance Mode.</p></div>
+<div class="card rv"><h3>v4.2.0 release evidence</h3><p>The tag-gated workflow completed successfully on the validated tagged commit <code>84006bd</code>: the release gate, cross-platform builds, SBOM, provenance, checksums, artifact attestation and GitHub release publication passed, and the ten routine Rust crates were published to crates.io. Automated checks cover tested configurations; they do not prove that vulnerabilities are absent.</p><p style="margin-top:10px"><a class="lk" href="https://github.com/lecodev-26/nexus-q/actions/runs/48852389246" target="_blank" rel="noopener">v4.2.0 release workflow</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/releases/tag/v4.2.0" target="_blank" rel="noopener">Published release</a> · <a class="lk" href="https://crates.io/crates/nexusq" target="_blank" rel="noopener">crates.io</a></p></div>
+<div class="card n rv"><h3>Historical v4.1.1 provenance caveat</h3><p>The historical v4.1.1 tag moved to current <code>main</code>, but <code>nexusq-v4.1.1-provenance.json</code> and the previously published release assets still identify commit <code>5dd564d</code>. Do not assume the mutable tag and those historical assets describe the same source snapshot.</p><p style="margin-top:10px"><a class="lk" href="https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.1" target="_blank" rel="noopener">Review historical release assets</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/README.md" target="_blank" rel="noopener">Full project status in README</a></p></div>
 </div>
-<p class="sec-lead rv" style="margin-top:24px">Security status: no independent external audit, FIPS 140-3 validation, formal verification or blanket production-readiness claim is made. The native ML-KEM/ML-DSA backend remains experimental and opt-in; RustCrypto remains the default for normal production call paths. <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/V4_RELEASE.md" target="_blank" rel="noopener">Release notes</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/NATIVE_RUNTIME_PACKAGING.md" target="_blank" rel="noopener">Native runtime packaging</a>.</p>
+<p class="sec-lead rv" style="margin-top:24px">Security status: no independent external audit, FIPS 140-3 validation, formal verification or blanket production-readiness claim is made. The native ML-KEM/ML-DSA backend remains experimental and opt-in; RustCrypto remains the default for normal production call paths. <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/V4_RELEASE.md" target="_blank" rel="noopener">Release notes</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/NATIVE_RUNTIME_PACKAGING.md" target="_blank" rel="noopener">Native runtime packaging</a>.</p>
 </div></section>
 
 <section id="overview"><div class="wrap">
 <div class="eyebrow rv">/ overview</div>
 <h2 class="d rv">What is NEXUS-Q?</h2>
-<p class="sec-lead rv">A post-quantum cryptographic security engine. It is a library first: a Rust core that does all the cryptography, with a command line, an HTTP server and language SDKs layered on top. It is meant to be embedded in applications and servers that need to protect secrets for the long term.</p>
+<p class="sec-lead rv">A post-quantum cryptographic security engine. It is a library first: an actively maintained Rust core with Rust libraries, CLI and HTTP server. C ABI/C++ remain available for native interoperability. Historical language bindings are documented separately in Maintenance Mode.</p>
 <div class="grid g3">
 <div class="card rv"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><h3>Data</h3><p>Authenticated encryption of files and streams, with envelope encryption (format F-02) so payloads are protected under a key that is itself protected.</p></div>
 <div class="card rv"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></div><h3>Keys</h3><p>The full key lifecycle: generation, rotation, revocation and destruction, stored in an encrypted vault (format F-01) with atomic writes.</p></div>
@@ -302,14 +425,14 @@ section{padding:clamp(48px,6vw,76px) 0}.eyebrow{font:700 12px "Instrument Sans",
 <h2 class="d rv">From password to protected data</h2>
 <p class="sec-lead rv">Every operation goes through the same building blocks. Policy decides who may act, the vault guards the keys, and security-relevant events are written to an audit log that detects tampering.</p>
 <div class="flow rv">
-<div class="step"><span class="n">01</span><h4>Unlock the vault</h4><p>A password goes through Argon2id to unlock the encrypted vault. The vault holds keys at rest and is written atomically.</p></div>
-<div class="step"><span class="n">02</span><h4>Manage keys</h4><p>Generate, rotate, revoke and destroy keys. Secrets are zeroized in memory when they are no longer needed.</p></div>
-<div class="step"><span class="n">03</span><h4>Encrypt or sign</h4><p>Hybrid ML-KEM + X25519 for key exchange, AES-256-GCM or ChaCha20-Poly1305 for data, Ed25519, ML-DSA-65 or SLH-DSA for signatures.</p></div>
-<div class="step"><span class="n">04</span><h4>Enforce policy</h4><p>A deny-by-default policy engine decides which actions are allowed before they happen.</p></div>
-<div class="step"><span class="n">05</span><h4>Audit everything</h4><p>An HMAC-authenticated audit log with rollback anchoring makes tampering and truncation detectable.</p></div>
+<div class="step"><span class="n">01</span><h3>Unlock the vault</h3><p>A password goes through Argon2id to unlock the encrypted vault. The vault holds keys at rest and is written atomically.</p></div>
+<div class="step"><span class="n">02</span><h3>Manage keys</h3><p>Generate, rotate, revoke and destroy keys. Secrets are zeroized in memory when they are no longer needed.</p></div>
+<div class="step"><span class="n">03</span><h3>Encrypt or sign</h3><p>Hybrid ML-KEM + X25519 for key exchange, AES-256-GCM or ChaCha20-Poly1305 for data, Ed25519, ML-DSA-65 or SLH-DSA for signatures.</p></div>
+<div class="step"><span class="n">04</span><h3>Enforce policy</h3><p>A deny-by-default policy engine decides which actions are allowed before they happen.</p></div>
+<div class="step"><span class="n">05</span><h3>Audit everything</h3><p>An HMAC-authenticated audit log with rollback anchoring makes tampering and truncation detectable.</p></div>
 </div>
 <div class="grid g3" style="margin-top:18px">
-<div class="card rv"><h3>Library first</h3><p>The core is a Rust library. The CLI, the server and the SDKs are thin layers on top and contain no cryptography of their own.</p></div>
+<div class="card rv"><h3>Library first</h3><p>The core is a Rust library. The CLI and server are supported Rust interfaces; C ABI/C++ provide native interoperability. Historical language bindings are not active SDKs and contain no independent cryptography.</p></div>
 <div class="card rv"><h3>Hardware-agnostic boundary</h3><p>Provider traits exist for software, TPM, HSM, Secure Element and RISC-V. Hardware isolation is only claimed when a provider is implemented and tested. The default software backend does not provide it.</p></div>
 <div class="card rv"><h3>Security from the ground up</h3><p>The threat model and the cryptographic rules were written before the code, and they are part of the repository.</p></div>
 </div>
@@ -318,66 +441,36 @@ section{padding:clamp(48px,6vw,76px) 0}.eyebrow{font:700 12px "Instrument Sans",
 <section id="architecture"><div class="wrap">
 <div class="eyebrow rv">/ architecture</div>
 <h2 class="d rv">What is in the repository</h2>
-<p class="sec-lead rv">A Rust workspace with the core library, CLI, authenticated server, multi-language SDKs, an opt-in experimental native backend, and a reproducible benchmark arena.</p>
+<p class="sec-lead rv">A Rust workspace with the core library, CLI, authenticated server, C ABI/C++ interoperability, an opt-in experimental native backend, and a reproducible benchmark arena.</p>
 <div class="tw rv"><table class="table">
 <tr><th>Component</th><th>What it is</th></tr>
 <tr><td>nexusq-core</td><td>The library. All cryptography, vault, key management, identity, policy, storage and hardware abstraction live here.</td></tr>
-<tr><td>nexusq-cli</td><td>The <code>nexusq</code> binary: vault, key, data, sign, identity, credential and audit commands. A thin wrapper over the library.</td></tr>
+<tr><td>nexusq-cli</td><td>The <code>nexusq</code> binary: vault, key, data, sign, identity, credential, inventory and audit commands. A thin wrapper over the library.</td></tr>
 <tr><td>nexusq-server</td><td>The <code>nexusq-server</code> binary and authenticated HTTP service, with health, readiness and Prometheus-style metrics endpoints.</td></tr>
-<tr><td>nexusq-c · nexusq-py</td><td>The C ABI and Python extension, built on the core library; the Python 4.1.2 registry upload is source distribution only.</td></tr>
-<tr><td>Optional Rust services</td><td><code>nexusq-admin</code>, <code>nexusq-enrollment</code>, <code>nexusq-ha</code>, <code>nexusq-hsm</code>, <code>nexusq-ocsp</code>, <code>nexusq-pki-cluster</code>, <code>nexusq-tsa</code>, <code>nexusq-x509</code> — administration, enrollment, HA/recovery, HSM and PKI modules. These auxiliary crates remain available at their published v4.1.1 versions; the v4.1.2 documentation closeout did not republish them. Consult module docs for their operational boundaries.</td></tr>
-<tr><td>Language SDKs</td><td>TypeScript/Node.js, Java, Kotlin, .NET, Swift, Dart, Go, PHP and Ruby. Many are thin FFI bindings over <code>libnexusq</code>; package status, platform support and native runtime requirements differ by ecosystem.</td></tr>
-<tr><td>bindings/go · php · ruby</td><td>Language bindings covered by a dedicated SDK CI workflow.</td></tr>
+<tr><td>nexusq-c · nexusq-cpp</td><td>The C ABI and thin C++ interoperability wrapper. These expose the native interface, not a separate active language SDK ecosystem.</td></tr>
+<tr><td>Optional Rust services</td><td><code>nexusq-admin</code>, <code>nexusq-enrollment</code>, <code>nexusq-ha</code>, <code>nexusq-hsm</code>, <code>nexusq-ocsp</code>, <code>nexusq-pki-cluster</code>, <code>nexusq-tsa</code>, <code>nexusq-x509</code> — administration, enrollment, HA/recovery, HSM and PKI modules. <code>nexusq-x509</code> is published with the routine crates at v4.2.0; the remaining auxiliary crates remain available at their published v4.1.1 versions. Consult module docs for their operational boundaries.</td></tr>
+<tr><td>Historical language bindings</td><td>Python, Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift and Dart remain in Maintenance Mode. Existing packages are not removed or unpublished; they are not recommended for new production deployments.</td></tr>
+
 <tr><td>arena/</td><td>The PQC Benchmark Arena: pinned external implementations, a normalized JSONL protocol and retained CI artifacts.</td></tr>
 <tr><td>fuzz/ · artifact-archive/</td><td>Fuzz targets, and the archived V1/V2/V3 evidence with SHA-256 manifests.</td></tr>
 </table></div>
 <div class="grid g4" style="margin-top:18px">
 <div class="card rv"><h3>Targets</h3><p>Linux x86_64 and aarch64, Android/Termux aarch64, and RISC-V (riscv64gc) with a verified build.</p></div>
-<div class="card rv"><h3>Requirements</h3><p>Building current <code>main</code> requires Rust 1.88 or newer (edition 2024) and Git. Published packages can have different source provenance and toolchain requirements; check the specific package before targeting an older compiler. SDK toolchains are only needed for the binding you build.</p></div>
+<div class="card rv"><h3>Requirements</h3><p>Building current <code>main</code> requires Rust 1.88 or newer (edition 2024) and Git. Published packages can have different source provenance and toolchain requirements; check the specific package before targeting an older compiler. The Rust toolchain is the supported development requirement; additional toolchains are relevant only when maintaining a historical binding.</p></div>
 <div class="card rv"><h3>Storage</h3><p>Encrypted vault, envelope format, backup bundles and a storage database, all with documented formats.</p></div>
 <div class="card rv"><h3>Observability</h3><p>Request IDs, aggregate metrics, health and readiness probes. Secrets are kept out of logs.</p></div>
 </div>
 </div></section>
 
 <section id="packages"><div class="wrap">
-<div class="eyebrow rv">/ packages & distribution</div>
-<h2 class="d rv">Install NEXUS-Q from package registries</h2>
-<p class="sec-lead rv">Version 4.1.2 is published across Rust, Python, JavaScript, Java, Kotlin, .NET, Dart, PHP and Ruby channels, with a separate Go module version and a Swift tag caveat. Registry availability is not proof that every artifact was built from the same Git commit, nor does publication imply an independent audit, certification or production readiness. Most FFI SDKs require the NEXUS-Q C library (<code>libnexusq</code>) to be installed on the system first.</p>
+<div class="eyebrow rv">/ packages & distribution</div><h2 class="d rv">Rust packages and native interoperability</h2>
+<p class="sec-lead rv">Rust is the only actively maintained and routinely published development ecosystem. Core libraries, CLI and server releases are distributed as Rust crates. C ABI/C++ remain available for native interoperability. Previously published language bindings are retained as historical packages in Maintenance Mode; they have not been removed or unpublished, but are not recommended for new production deployments.</p>
 <div class="sdk-grid">
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/rust/rust-original.svg" alt="Rust logo" loading="lazy"><span class="sdk-heading"><strong>Rust</strong><small>Core crates · CLI · server · PKI</small></span></summary><div class="sdk-body"><p>Open a crate directly on crates.io or expand this card to browse the Rust packages in the 4.1.2 family.</p><div class="sdk-crates">
-<div class="sdk-crate"><code>nexusq</code><a class="lk" href="https://crates.io/crates/nexusq" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-core</code><a class="lk" href="https://crates.io/crates/nexusq-core" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-kernels</code><a class="lk" href="https://crates.io/crates/nexusq-kernels" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-ml-kem</code><a class="lk" href="https://crates.io/crates/nexusq-ml-kem" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-ml-dsa</code><a class="lk" href="https://crates.io/crates/nexusq-ml-dsa" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-cli</code><a class="lk" href="https://crates.io/crates/nexusq-cli" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-server</code><a class="lk" href="https://crates.io/crates/nexusq-server" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-c</code><a class="lk" href="https://crates.io/crates/nexusq-c" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-admin</code><a class="lk" href="https://crates.io/crates/nexusq-admin" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-pki-cluster</code><a class="lk" href="https://crates.io/crates/nexusq-pki-cluster" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-hsm</code><a class="lk" href="https://crates.io/crates/nexusq-hsm" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-enrollment</code><a class="lk" href="https://crates.io/crates/nexusq-enrollment" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-ha</code><a class="lk" href="https://crates.io/crates/nexusq-ha" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-ocsp</code><a class="lk" href="https://crates.io/crates/nexusq-ocsp" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-tsa</code><a class="lk" href="https://crates.io/crates/nexusq-tsa" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-x509</code><a class="lk" href="https://crates.io/crates/nexusq-x509" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-py</code><a class="lk" href="https://crates.io/crates/nexusq-py" target="_blank" rel="noopener">crates.io ↗</a></div>
-<div class="sdk-crate"><code>nexusq-native-backend</code><a class="lk" href="https://crates.io/crates/nexusq-native-backend" target="_blank" rel="noopener">crates.io ↗</a></div>
-</div><p class="sdk-note">Experimental: <code>nexusq-native-backend</code> 0.1.0 is opt-in only.</p><div class="sdk-actions"><a class="sdk-link primary" href="https://crates.io/search?q=nexusq" target="_blank" rel="noopener">Browse all Rust crates ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/crates" target="_blank" rel="noopener">Source code ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/c/c-original.svg" alt="C language logo" loading="lazy"><span class="sdk-heading"><strong>C / C++</strong><small>Native FFI library</small></span></summary><div class="sdk-body"><p><code>nexusq-c</code> 4.1.2 · C ABI used by many of the language bindings.</p><div class="sdk-actions"><a class="sdk-link primary" href="https://crates.io/crates/nexusq-c" target="_blank" rel="noopener">Open package ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/python/python-original.svg" alt="Python logo" loading="lazy"><span class="sdk-heading"><strong>Python</strong><small>PyPI · source distribution</small></span></summary><div class="sdk-body"><p><code>nexusq==4.1.2</code> · currently published as a source distribution only; no wheel is listed.</p><div class="code"><pre>pip install nexusq==4.1.2</pre></div><div class="sdk-actions"><a class="sdk-link primary" href="https://pypi.org/project/nexusq/4.1.2/" target="_blank" rel="noopener">Open on PyPI ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/crates/nexusq-py" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/typescript/typescript-original.svg" alt="TypeScript logo" loading="lazy"><span class="sdk-heading"><strong>TypeScript / Node.js</strong><small>npm · koffi binding</small></span></summary><div class="sdk-body"><p><code>nexusq</code> 4.1.2</p><div class="code"><pre>npm install nexusq@4.1.2</pre></div><div class="sdk-actions"><a class="sdk-link primary" href="https://www.npmjs.com/package/nexusq/v/4.1.2" target="_blank" rel="noopener">Open on npm ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/typescript" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/java/java-original.svg" alt="Java logo" loading="lazy"><span class="sdk-heading"><strong>Java</strong><small>Maven Central · JNA</small></span></summary><div class="sdk-body"><p><code>io.github.lecodev-26:nexusq:4.1.2</code></p><div class="code"><pre>implementation("io.github.lecodev-26:nexusq:4.1.2")</pre></div><div class="sdk-actions"><a class="sdk-link primary" href="https://repo.maven.apache.org/maven2/io/github/lecodev-26/nexusq/4.1.2/" target="_blank" rel="noopener">Open artifact ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/java" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/kotlin/kotlin-original.svg" alt="Kotlin logo" loading="lazy"><span class="sdk-heading"><strong>Kotlin</strong><small>Maven Central · JNA</small></span></summary><div class="sdk-body"><p><code>io.github.lecodev-26:nexusq-kotlin:4.1.2</code></p><div class="code"><pre>implementation("io.github.lecodev-26:nexusq-kotlin:4.1.2")</pre></div><div class="sdk-actions"><a class="sdk-link primary" href="https://repo.maven.apache.org/maven2/io/github/lecodev-26/nexusq-kotlin/4.1.2/" target="_blank" rel="noopener">Open artifact ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/kotlin" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/csharp/csharp-original.svg" alt="C sharp logo" loading="lazy"><span class="sdk-heading"><strong>C# / .NET</strong><small>NuGet · .NET 9</small></span></summary><div class="sdk-body"><p><code>Nexusq</code> 4.1.2 · includes native runtime assets.</p><div class="code"><pre>dotnet add package Nexusq --version 4.1.2</pre></div><div class="sdk-actions"><a class="sdk-link primary" href="https://www.nuget.org/packages/Nexusq/4.1.2" target="_blank" rel="noopener">Open on NuGet ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/dotnet" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/swift/swift-original.svg" alt="Swift logo" loading="lazy"><span class="sdk-heading"><strong>Swift</strong><small>SwiftPM · v4.1.2</small></span></summary><div class="sdk-body"><p>Current SwiftPM release: use the repository with version requirement <code>from: "4.1.2"</code>, resolved from the published <code>v4.1.2</code> tag. The v4.1.1 tag/provenance issue is historical.</p><div class="sdk-actions"><a class="sdk-link primary" href="https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.2" target="_blank" rel="noopener">Open v4.1.2 release ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/swift" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/dart/dart-original.svg" alt="Dart logo" loading="lazy"><span class="sdk-heading"><strong>Dart / Flutter</strong><small>pub.dev · dart:ffi</small></span></summary><div class="sdk-body"><p><code>nexusq</code> 4.1.2</p><div class="code"><pre>dart pub add nexusq:^4.1.2</pre></div><div class="sdk-actions"><a class="sdk-link primary" href="https://pub.dev/packages/nexusq/versions/4.1.2" target="_blank" rel="noopener">Open on pub.dev ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/dart" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/go/go-original.svg" alt="Go logo" loading="lazy"><span class="sdk-heading"><strong>Go</strong><small>pkg.go.dev · v0.1.0</small></span></summary><div class="sdk-body"><p>Go binding has its own versioning (<code>v0.1.0</code>).</p><div class="code"><pre>go get github.com/lecodev-26/nexus-q/bindings/go/nexusq@v0.1.0</pre></div><div class="sdk-actions"><a class="sdk-link primary" href="https://pkg.go.dev/github.com/lecodev-26/nexus-q/bindings/go/nexusq" target="_blank" rel="noopener">Open on pkg.go.dev ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/go" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/php/php-original.svg" alt="PHP logo" loading="lazy"><span class="sdk-heading"><strong>PHP</strong><small>Packagist · FFI</small></span></summary><div class="sdk-body"><p><code>lecodev-26/nexusq</code> 4.1.2</p><div class="code"><pre>composer require lecodev-26/nexusq:4.1.2</pre></div><div class="sdk-actions"><a class="sdk-link primary" href="https://packagist.org/packages/lecodev-26/nexusq" target="_blank" rel="noopener">Open on Packagist ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/php" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/ruby/ruby-original.svg" alt="Ruby logo" loading="lazy"><span class="sdk-heading"><strong>Ruby</strong><small>RubyGems · FFI</small></span></summary><div class="sdk-body"><p><code>nexusq</code> 4.1.2</p><div class="code"><pre>gem install nexusq -v 4.1.2</pre></div><div class="sdk-actions"><a class="sdk-link primary" href="https://rubygems.org/gems/nexusq/versions/4.1.2" target="_blank" rel="noopener">Open on RubyGems ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/ruby" target="_blank" rel="noopener">Source ↗</a></div></div></details>
-</div>
-<p class="sec-lead rv" style="margin-top:18px">Most FFI SDKs need the NEXUS-Q C library (<code>libnexusq</code>) installed locally first. Registry availability does not prove every artifact came from the same Git commit. The Python 4.1.2 upload is source-only; Go uses independent module version <code>v0.1.0</code> and its native runtime is pinned to verified <code>4.1.2</code>. Read the <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/README.md#installation" target="_blank" rel="noopener">installation matrix</a> and <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/NATIVE_RUNTIME_PACKAGING.md" target="_blank" rel="noopener">runtime packaging guide</a> for details.</p>
-<p class="sec-lead rv" style="margin-top:18px">Native runtime selection and platform support differ by SDK; many language bindings are thin FFI wrappers over <code>libnexusq</code>. The Python 4.1.2 upload is source-only; Go uses independent module version <code>v0.1.0</code> and its native runtime is pinned to verified <code>4.1.2</code>. Check the <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/README.md#installation" target="_blank" rel="noopener">repository installation matrix</a> and <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/NATIVE_RUNTIME_PACKAGING.md" target="_blank" rel="noopener">runtime packaging guide</a> for exact requirements.</p>
+<details class="sdk-card rv" open><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/rust/rust-original.svg" alt="Rust logo" loading="lazy" decoding="async" width="48" height="48"><span class="sdk-heading"><strong>Rust</strong><small>Active · core crates · CLI · server</small></span></summary><div class="sdk-body"><p>Use the Rust crates for supported application development. The <code>nexusq</code> metacrate provides the integrated library API; focused crates are available for smaller dependency trees.</p><div class="sdk-crates">
+<div class="sdk-crate"><code>nexusq</code><a class="lk" href="https://crates.io/crates/nexusq" target="_blank" rel="noopener">crates.io ↗</a></div><div class="sdk-crate"><code>nexusq-core</code><a class="lk" href="https://crates.io/crates/nexusq-core" target="_blank" rel="noopener">crates.io ↗</a></div><div class="sdk-crate"><code>nexusq-kernels</code><a class="lk" href="https://crates.io/crates/nexusq-kernels" target="_blank" rel="noopener">crates.io ↗</a></div><div class="sdk-crate"><code>nexusq-ml-kem</code><a class="lk" href="https://crates.io/crates/nexusq-ml-kem" target="_blank" rel="noopener">crates.io ↗</a></div><div class="sdk-crate"><code>nexusq-ml-dsa</code><a class="lk" href="https://crates.io/crates/nexusq-ml-dsa" target="_blank" rel="noopener">crates.io ↗</a></div><div class="sdk-crate"><code>nexusq-cli</code><a class="lk" href="https://crates.io/crates/nexusq-cli" target="_blank" rel="noopener">crates.io ↗</a></div><div class="sdk-crate"><code>nexusq-server</code><a class="lk" href="https://crates.io/crates/nexusq-server" target="_blank" rel="noopener">crates.io ↗</a></div><div class="sdk-crate"><code>nexusq-x509</code><a class="lk" href="https://crates.io/crates/nexusq-x509" target="_blank" rel="noopener">crates.io ↗</a></div><div class="sdk-crate"><code>nexusq-inventory</code><a class="lk" href="https://crates.io/crates/nexusq-inventory" target="_blank" rel="noopener">crates.io ↗</a></div>
+</div><div class="sdk-actions"><a class="sdk-link primary" href="https://crates.io/search?q=nexusq" target="_blank" rel="noopener">Browse Rust crates ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/main/crates" target="_blank" rel="noopener">Source code ↗</a></div></div></details>
+<details class="sdk-card rv"><summary><img class="sdk-logo" src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/c/c-original.svg" alt="C language logo" loading="lazy" decoding="async" width="48" height="48"><span class="sdk-heading"><strong>C ABI / C++</strong><small>Native interoperability · available</small></span></summary><div class="sdk-body"><p>The C ABI and thin C++ wrapper remain available as low-level native interoperability interfaces. They are not separate primary development ecosystems and expose only operations implemented by the native API.</p><div class="sdk-actions"><a class="sdk-link primary" href="https://github.com/lecodev-26/nexus-q/tree/main/crates/nexusq-c" target="_blank" rel="noopener">C ABI source ↗</a><a class="sdk-link" href="https://github.com/lecodev-26/nexus-q/tree/main/crates/nexusq-cpp" target="_blank" rel="noopener">C++ wrapper source ↗</a></div></div></details></div>
+<div class="card rv" style="margin-top:18px"><h3>Historical language bindings · Maintenance Mode</h3><p>Python, Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift and Dart remain in the repository and their previously published packages have not been removed or unpublished. They are outside active development and routine releases, may expose only a subset of the Rust engine, and are not recommended for new production deployments. No routine feature development, compatibility guarantee or security-fix cadence is planned.</p><p>For existing installations, consult the original registry listing and source repository. Registry availability does not imply active maintenance or production readiness.</p><p><a class="lk" href="/pqc-sdk">Full bindings inventory and status ↗</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/legacy-bindings/README.md" target="_blank" rel="noopener">Legacy bindings policy ↗</a></p></div>
 </div></section>
 
 <section id="crypto"><div class="wrap">
@@ -393,7 +486,7 @@ section{padding:clamp(48px,6vw,76px) 0}.eyebrow{font:700 12px "Instrument Sans",
 <tr><td>KEM</td><td>Post-quantum key encapsulation</td><td>ML-KEM-768 and ML-KEM-1024, hybrid with X25519</td></tr>
 <tr><td>Signatures</td><td>Authenticity and non-repudiation</td><td>Ed25519, ML-DSA-65, SLH-DSA-SHAKE-128f</td></tr>
 </table></div>
-<p class="sec-lead rv" style="margin-top:22px">Planned algorithms are never described as available until they are implemented and tested. The reference document is <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/CRYPTOGRAPHY.md" target="_blank" rel="noopener">docs/CRYPTOGRAPHY.md</a>.</p>
+<p class="sec-lead rv" style="margin-top:22px">Planned algorithms are never described as available until they are implemented and tested. The reference document is <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/CRYPTOGRAPHY.md" target="_blank" rel="noopener">docs/CRYPTOGRAPHY.md</a>.</p>
 </div></section>
 
 <section id="benchmarks"><div class="wrap">
@@ -409,7 +502,7 @@ section{padding:clamp(48px,6vw,76px) 0}.eyebrow{font:700 12px "Instrument Sans",
 .bench-axis{display:flex;justify-content:space-between;margin-left:calc(180px + 16px);color:var(--mut);font-size:11px}.bench-caption{color:var(--mut);font-size:12px;margin:0}
 @media(max-width:560px){.bench-chart{padding:15px;gap:10px}.bench-row{grid-template-columns:1fr;gap:8px}.bench-axis{margin-left:0}}
 </style>
-<div class="bench-chart rv" role="img" aria-label="Horizontal bar chart comparing median latency of NEXUS-Q native backend and AWS-LC across nine ML-KEM and ML-DSA operations. Shorter bars indicate lower latency.">
+<div class="bench-chart rv" role="group" aria-label="Horizontal bar chart comparing median latency of NEXUS-Q native backend and AWS-LC across nine ML-KEM and ML-DSA operations. Shorter bars indicate lower latency.">
 <div class="bench-legend"><span class="bench-key"><i class="bench-swatch"></i>NEXUS-Q native</span><span class="bench-key"><i class="bench-swatch aws"></i>AWS-LC</span><span>Median latency · shorter is faster</span></div>
 <div class="bench-row"><div class="bench-op">ML-KEM-768 · Keygen</div><div class="bench-bars"><div class="bench-track"><div class="bench-bar" style="width:12.90%"></div></div><div class="bench-track"><div class="bench-bar aws" style="width:12.33%"></div></div></div></div>
 <div class="bench-row"><div class="bench-op">ML-KEM-768 · Encaps</div><div class="bench-bars"><div class="bench-track"><div class="bench-bar" style="width:12.94%"></div></div><div class="bench-track"><div class="bench-bar aws" style="width:12.75%"></div></div></div></div>
@@ -421,22 +514,23 @@ section{padding:clamp(48px,6vw,76px) 0}.eyebrow{font:700 12px "Instrument Sans",
 <div class="bench-row"><div class="bench-op">ML-DSA-65 · Sign</div><div class="bench-bars"><div class="bench-track"><div class="bench-bar" style="width:83.22%"></div></div><div class="bench-track"><div class="bench-bar aws" style="width:96.57%"></div></div></div></div>
 <div class="bench-row"><div class="bench-op">ML-DSA-65 · Verify</div><div class="bench-bars"><div class="bench-track"><div class="bench-bar" style="width:33.54%"></div></div><div class="bench-track"><div class="bench-bar aws" style="width:34.31%"></div></div></div></div>
 <div class="bench-axis"><span>0</span><span>25</span><span>50</span><span>75</span><span>100 µs</span></div>
-<p class="bench-caption">Visual comparison of the recorded median latency. Exact median/p95 values and methodology remain available in <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/BENCHMARKS.md" target="_blank" rel="noopener">BENCHMARKS.md</a>.</p>
+<p class="bench-caption">Visual comparison of the recorded median latency. Exact median/p95 values and methodology remain available in <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/BENCHMARKS.md" target="_blank" rel="noopener">BENCHMARKS.md</a>.</p>
 </div>
-<div class="panel rv" style="margin-top:22px"><h3 style="margin-bottom:8px">Issue #23 — local final-gate diagnostic (Oct 21, 2026)</h3><p class="cap">Separate from the official v4.1.0 hosted AMD EPYC benchmark above. On an Intel Core i3-N305 Linux host in powersave mode, the owner-accepted local matched-RNG comparison beat or matched the best eligible comparator on median and p95 for 6 of 9 operations. Three residual gaps remain accepted: ML-DSA-65 signing (1.063× median / 1.115× p95), ML-KEM-1024 keygen (1.021× / 1.020×) and ML-KEM-768 keygen (1.015× / 1.013×). These local results are not hosted CI evidence and do not replace the official 1.5× gate.</p><p><a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/performance/ISSUE_23_FINAL_GATE_AUDIT_2026-10-21.md" target="_blank" rel="noopener">Read full report, methodology and historical decisions</a></p></div>
-<div class="note rv"><b>Important scope note.</b> The native backend is experimental and opt-in only. The default <code>nexusq-core</code> build, CLI, server and SDK production call paths continue to use RustCrypto. The 1.5× gate is a performance gate, not a security audit or certification. Independent external audit remains pending. <a class="lk" href="https://github.com/lecodev-26/nexus-q/actions/runs/39186079459" target="_blank" rel="noopener">Official Arena run (241 measurements)</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/actions/runs/39182674176" target="_blank" rel="noopener">Production-path gate</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/performance/NATIVE_BACKEND_FEATURE.md" target="_blank" rel="noopener">Feature and scope documentation</a>.</div>
+<div class="panel rv" style="margin-top:22px"><h3 style="margin-bottom:8px">Issue #23 — local final-gate diagnostic (Oct 21, 2026)</h3><p class="cap">Separate from the official v4.1.0 hosted AMD EPYC benchmark above. On an Intel Core i3-N305 Linux host in powersave mode, the owner-accepted local matched-RNG comparison beat or matched the best eligible comparator on median and p95 for 6 of 9 operations. Three residual gaps remain accepted: ML-DSA-65 signing (1.063× median / 1.115× p95), ML-KEM-1024 keygen (1.021× / 1.020×) and ML-KEM-768 keygen (1.015× / 1.013×). These local results are not hosted CI evidence and do not replace the official 1.5× gate.</p><p><a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/performance/ISSUE_23_FINAL_GATE_AUDIT_2026-10-21.md" target="_blank" rel="noopener">Read full report, methodology and historical decisions</a></p></div>
+<div class="note rv"><b>Important scope note.</b> The native backend is experimental and opt-in only. The default <code>nexusq-core</code> build, CLI, server and SDK production call paths continue to use RustCrypto. The 1.5× gate is a performance gate, not a security audit or certification. Independent external audit remains pending. <a class="lk" href="https://github.com/lecodev-26/nexus-q/actions/runs/39186079459" target="_blank" rel="noopener">Official Arena run (241 measurements)</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/actions/runs/39182674176" target="_blank" rel="noopener">Production-path gate</a> · <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/performance/NATIVE_BACKEND_FEATURE.md" target="_blank" rel="noopener">Feature and scope documentation</a>.</div>
 </div></section>
 
 <section id="versions"><div class="wrap">
 <div class="eyebrow rv">/ versions & roadmap</div>
 <h2 class="d rv">Current stable line and engineering history</h2>
-<p class="sec-lead rv">V1, V2 and V3 remain historical engineering baselines. v4.1.2 is the latest published GitHub release; v4.1.0 retains the official benchmark record described above. The historical v4.1.1 tag and its existing assets have a documented provenance mismatch. The current v4.1.2 release does not imply an independent audit, certification or production readiness.</p>
+<p class="sec-lead rv">V1, V2 and V3 remain historical engineering baselines. v4.2.0 is the latest published GitHub release; v4.1.0 retains the official benchmark record described above. The historical v4.1.1 tag and its existing assets have a documented provenance mismatch. The current v4.2.0 release does not imply an independent audit, certification or production readiness.</p>
 <div class="tl">
 <div class="ver rv"><span class="tag">v1.0.0 · Oct 7, 2026</span><h3>V1</h3><p>The frozen engineering baseline: crypto core, vault, keys, identities, policy, audit log, CLI, server and SDKs. Its Arena result showed NEXUS-Q slower than the fastest implementations, which became the main target.</p><span class="st">Frozen</span></div>
 <div class="ver rv"><span class="tag">v2.0.0 · Oct 8, 2026</span><h3>V2</h3><p>Correctness, interoperability, security fuzzing, backend strategy and release gates. The final record claims no performance improvement over V1, and the performance question stayed open.</p><span class="st">Frozen on nexusqv2</span></div>
 <div class="ver rv"><span class="tag">Oct 9, 2026 · PR #45</span><h3>V3</h3><p>Hardened implementation, reproducible Arena, corrected benchmark sampling and retained evidence archive with SHA-256 manifest.</p><span class="st">Engineering release</span></div>
 <div class="ver rv"><span class="tag">Oct 19, 2026 · v4.1.0</span><h3>V4.1</h3><p>Previous stable line and source of the published 241-measurement Arena record. The native backend passed the 1.5× median-and-p95 gates in the recorded configuration but remains explicitly opt-in.</p><span class="st">Previous stable line</span></div>
-<div class="ver cur rv"><span class="tag">Oct 27, 2026 · v4.1.2</span><h3>V4.1.2</h3><p>Release designation consolidating PKI certificate issuance, OCSP/CRL, ACME/EST/CMPv2 enrollment, PKCS#11 ML-DSA signing, RFC 3161 timestamping, HA/recovery, administrative controls and multi-language SDK/runtime work.</p><span class="st">Latest published release · audit not claimed</span></div>
+<div class="ver rv"><span class="tag">Oct 27, 2026 · v4.1.2</span><h3>V4.1.2</h3><p>Release designation consolidating PKI certificate issuance, OCSP/CRL, ACME/EST/CMPv2 enrollment, PKCS#11 ML-DSA signing, RFC 3161 timestamping, HA/recovery, administrative controls and multi-language SDK/runtime work.</p><span class="st">Previous release · audit not claimed</span></div>
+<div class="ver cur rv"><span class="tag">Dec 11, 2026 · v4.2.0</span><h3>V4.2.0</h3><p>Native hybrid TLS 1.3 (X25519MLKEM768) with completed interoperability verification, classical-cryptography inventory for migration planning, and the routine Rust crates—including nexusq-x509 and the first nexusq-inventory publication—on crates.io.</p><span class="st">Latest published release · audit not claimed</span></div>
 </div>
 </div></section>
 
@@ -462,7 +556,7 @@ section{padding:clamp(48px,6vw,76px) 0}.eyebrow{font:700 12px "Instrument Sans",
 <li>Hardware isolation from the default software backend</li>
 <li>Performance leadership</li></ul></div>
 </div>
-<p class="sec-lead rv" style="margin-top:24px">Found a vulnerability? Report it privately through GitHub Security Advisories, not a public issue. See <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
+<p class="sec-lead rv" style="margin-top:24px">Found a vulnerability? Report it privately through GitHub Security Advisories, not a public issue. See <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
 </div></section>
 
 <section id="quickstart"><div class="wrap">
@@ -471,40 +565,33 @@ section{padding:clamp(48px,6vw,76px) 0}.eyebrow{font:700 12px "Instrument Sans",
 <p class="sec-lead rv">To build current <code>main</code>, use Rust 1.88 or newer. Linux and Android/Termux are the environments exercised most; published packages may have different toolchain requirements.</p>
 <div class="qs">
 <div class="rv"><h3 style="margin-bottom:8px">1 · Build</h3>
-<div class="code" translate="no"><button class="copy" type="button">Copy</button><pre><span class="c"># clone and build the workspace</span>
+<div class="code" translate="no"><button class="copy" type="button" aria-label="Copy command">Copy</button><pre><span class="c"># clone and build the workspace</span>
 git clone https://github.com/lecodev-26/nexus-q
 cd nexus-q
 cargo build --workspace --release</pre></div>
 <h3 style="margin:22px 0 8px">2 · Create a vault</h3>
-<div class="code" translate="no"><button class="copy" type="button">Copy</button><pre>./target/release/nexusq vault create ./example.nqv
+<div class="code" translate="no"><button class="copy" type="button" aria-label="Copy command">Copy</button><pre>./target/release/nexusq vault create ./example.nqv
 ./target/release/nexusq vault status ./example.nqv
 ./target/release/nexusq health</pre></div></div>
 <div class="rv"><h3 style="margin-bottom:8px">3 · Generate a key</h3>
-<div class="code" translate="no"><button class="copy" type="button">Copy</button><pre>./target/release/nexusq key generate ./example.nqv \
+<div class="code" translate="no"><button class="copy" type="button" aria-label="Copy command">Copy</button><pre>./target/release/nexusq key generate ./example.nqv \
   --algorithm ed25519 --purpose sign \
   --password-file ./password.txt
 ./target/release/nexusq key list ./example.nqv</pre></div>
 <h3 style="margin:22px 0 8px">4 · Encrypt and decrypt data</h3>
-<div class="code" translate="no"><button class="copy" type="button">Copy</button><pre>./target/release/nexusq data encrypt ./example.nqv \
+<div class="code" translate="no"><button class="copy" type="button" aria-label="Copy command">Copy</button><pre>./target/release/nexusq data encrypt ./example.nqv \
   --key-id &lt;key-id&gt; ./secret.txt
 ./target/release/nexusq data decrypt ./example.nqv \
   ./secret.txt.nqx ./secret.out</pre></div></div>
 </div>
-<p class="sec-lead rv" style="margin-top:14px">Prefer <code>--password-file</code> over typing a password on the command line, and never commit that file. The full command list is in the <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/user/CLI.md" target="_blank" rel="noopener">CLI guide</a>. Server setup is in <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/SERVER.md" target="_blank" rel="noopener">docs/SERVER.md</a>.</p>
+<p class="sec-lead rv" style="margin-top:14px">Prefer <code>--password-file</code> over typing a password on the command line, and never commit that file. The full command list is in the <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/user/CLI.md" target="_blank" rel="noopener">CLI guide</a>. Server setup is in <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/SERVER.md" target="_blank" rel="noopener">docs/SERVER.md</a>.</p>
 </div></section>
 
 <section id="contribute"><div class="wrap">
-<div class="eyebrow rv">/ contribute</div>
-<h2 class="d rv">How you can help</h2>
-<p class="sec-lead rv">NEXUS-Q is built in the open and is still young. The most useful help right now is scrutiny: more eyes, more hardware and more honest measurements. Some of these need no cryptography background.</p>
-<div class="grid g2">
-<div class="card rv"><h3>Run the Arena on your hardware</h3><p>Reproduce the benchmark numbers on your own CPU and share what you find in an issue. Differences between machines affect reproducibility; treat local results as observations, not official gate evidence. Start with <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/arena/README.md" target="_blank" rel="noopener">arena/README.md</a>.</p></div>
-<div class="card rv"><h3>Review the threat model</h3><p>Read the <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/THREAT_MODEL.md" target="_blank" rel="noopener">threat model</a> and the <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/SECURITY_MODEL.md" target="_blank" rel="noopener">security model</a>, and tell us what is missing or wrong. A gap in the reasoning is worth more than praise.</p></div>
-<div class="card rv"><h3>Test on your platform</h3><p>Build the workspace and run the tests on Linux, Android/Termux or RISC-V, and report anything that fails or behaves differently.</p></div>
-<div class="card rv"><h3>V4 engineering status</h3><p>The native ML-KEM/ML-DSA backend is experimental and opt-in. Normal production call paths in the core, CLI, server and SDKs default to RustCrypto. The v4.1.2 release does not claim an independent external audit, FIPS 140-3 validation, formal verification or blanket production readiness.</p></div>
-</div>
-<div class="cta rv" style="margin:26px 0 0"><a class="btn p" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/CONTRIBUTING.md" target="_blank" rel="noopener">Read CONTRIBUTING.md</a><a class="btn" href="https://github.com/lecodev-26/nexus-q/tree/v4-engineering-2026-10-16" target="_blank" rel="noopener">V4 engineering snapshot</a><a class="btn" href="https://github.com/lecodev-26/nexus-q/issues" target="_blank" rel="noopener">Open issues</a></div>
-<p class="sec-lead rv" style="margin:22px 0 0">Found a vulnerability? Please report it privately through GitHub Security Advisories, not in a public issue. See <a class="lk" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
+<div class="eyebrow rv">/ community / open source</div>
+<h2 class="d rv">Build NEXUS-Q <em>with us.</em></h2>
+<p class="sec-lead rv">Explore the contributor workflow, meet the open-source ecosystem and find the right place to ask questions, share ideas or improve the project.</p>
+<div class="actions rv"><a class="btn primary" href="/community">Explore the NEXUS-Q community ↗</a><a class="btn" href="https://github.com/lecodev-26/nexus-q/discussions" target="_blank" rel="noopener">GitHub Discussions ↗</a></div>
 </div></section>
 
 <section id="docs"><div class="wrap">
@@ -512,45 +599,48 @@ cargo build --workspace --release</pre></div>
 <h2 class="d rv">Where to read next</h2>
 <p class="sec-lead rv">The repository has task guides, API and deployment references, architecture decisions, CI documentation, security assessments and historical performance evidence. Start with a task guide or browse by topic. Implementation, package publication and operational readiness are separate statuses.</p>
 <div class="grid g3 docs">
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/user/README.md" target="_blank" rel="noopener">User guide<span>start here</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/user/INSTALLATION.md" target="_blank" rel="noopener">Installation<span>packages and source build</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/user/GETTING_STARTED.md" target="_blank" rel="noopener">Getting started<span>first steps</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/user/TROUBLESHOOTING.md" target="_blank" rel="noopener">Troubleshooting<span>diagnose common problems</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/API.md" target="_blank" rel="noopener">API reference<span>interfaces and contracts</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/CROSS_COMPILE.md" target="_blank" rel="noopener">Cross-compilation<span>build for other targets</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture<span>system design</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/THREAT_MODEL.md" target="_blank" rel="noopener">Threat model<span>what we defend against</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/CRYPTOGRAPHY.md" target="_blank" rel="noopener">Cryptography<span>algorithms and rules</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/KEY_MANAGEMENT.md" target="_blank" rel="noopener">Key management<span>lifecycle</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/SECURITY_MODEL.md" target="_blank" rel="noopener">Security model<span>guarantees</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/STORAGE.md" target="_blank" rel="noopener">Storage<span>persistent formats</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/POLICY.md" target="_blank" rel="noopener">Policy<span>access control</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/user/SDK.md" target="_blank" rel="noopener">SDK guide<span>binding overview</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/typescript" target="_blank" rel="noopener">TypeScript SDK<span>Node.js / koffi</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/java" target="_blank" rel="noopener">Java SDK<span>JNA binding</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/kotlin" target="_blank" rel="noopener">Kotlin SDK<span>JNA binding</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/dotnet" target="_blank" rel="noopener">.NET SDK<span>P/Invoke + native assets</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/swift" target="_blank" rel="noopener">Swift SDK<span>SwiftPM system library</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/dart" target="_blank" rel="noopener">Dart SDK<span>dart:ffi</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/go" target="_blank" rel="noopener">Go SDK<span>separate v0.1.0 version</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/php" target="_blank" rel="noopener">PHP SDK<span>FFI runtime</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/bindings/ruby" target="_blank" rel="noopener">Ruby SDK<span>FFI runtime</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/DEPLOYMENT.md" target="_blank" rel="noopener">Deployment<span>running the server</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/SERVER.md" target="_blank" rel="noopener">HTTP server<span>configuration and operations</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/NATIVE_RUNTIME_PACKAGING.md" target="_blank" rel="noopener">Native runtime packaging<span>ABI and platform limits</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/SECURE_BOOT.md" target="_blank" rel="noopener">Secure boot<span>measured boot design</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/ci-pipeline.md" target="_blank" rel="noopener">CI pipeline<span>workflow phases and gates</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/docs/adr" target="_blank" rel="noopener">Architecture decisions<span>ADRs 0001–0004</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.1.2/docs/security" target="_blank" rel="noopener">Security assessments<span>issues #70–#71 and follow-ups</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/COMMERCIAL_READINESS.md" target="_blank" rel="noopener">Commercial readiness<span>deployment and release gaps</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/ROADMAP.md" target="_blank" rel="noopener">Project roadmap<span>phases and priorities</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/BENCHMARKS.md" target="_blank" rel="noopener">Benchmarks<span>raw numbers and methodology</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/performance/ISSUE_23_FINAL_GATE_AUDIT_2026-10-21.md" target="_blank" rel="noopener">Issue #23 final audit<span>local results and residual gaps</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/V4_RELEASE.md" target="_blank" rel="noopener">Release notes<span>scope and release caveats</span></a>
-<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/docs/V3_V4_ROADMAP.md" target="_blank" rel="noopener">V3 and V4 status<span>version history and current boundaries</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/user/README.md" target="_blank" rel="noopener">User guide<span>start here</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/user/INSTALLATION.md" target="_blank" rel="noopener">Installation<span>packages and source build</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/user/GETTING_STARTED.md" target="_blank" rel="noopener">Getting started<span>first steps</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/user/TROUBLESHOOTING.md" target="_blank" rel="noopener">Troubleshooting<span>diagnose common problems</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/API.md" target="_blank" rel="noopener">API reference<span>interfaces and contracts</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/CROSS_COMPILE.md" target="_blank" rel="noopener">Cross-compilation<span>build for other targets</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture<span>system design</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/THREAT_MODEL.md" target="_blank" rel="noopener">Threat model<span>what we defend against</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/CRYPTOGRAPHY.md" target="_blank" rel="noopener">Cryptography<span>algorithms and rules</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/KEY_MANAGEMENT.md" target="_blank" rel="noopener">Key management<span>lifecycle</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/SECURITY_MODEL.md" target="_blank" rel="noopener">Security model<span>guarantees</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/STORAGE.md" target="_blank" rel="noopener">Storage<span>persistent formats</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/POLICY.md" target="_blank" rel="noopener">Policy<span>access control</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/user/SDK.md" target="_blank" rel="noopener">SDK and native interface guide<span>Rust, C ABI and historical bindings</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/main/docs/legacy-bindings/README.md" target="_blank" rel="noopener">Legacy bindings policy<span>Maintenance Mode inventory and scope</span></a>
+<p class="sec-lead rv">Historical language binding source links below are retained for existing users. These integrations are in Maintenance Mode, are not part of routine releases and are not recommended for new production deployments. Rust remains the sole active ecosystem.</p>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/main/bindings/typescript" target="_blank" rel="noopener">TypeScript binding · Maintenance Mode<span>Historical Node.js / koffi integration</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/main/bindings/java" target="_blank" rel="noopener">Java binding · Maintenance Mode<span>JNA binding</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/main/bindings/kotlin" target="_blank" rel="noopener">Kotlin binding · Maintenance Mode<span>JNA binding</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/main/bindings/dotnet" target="_blank" rel="noopener">.NET binding · Maintenance Mode<span>P/Invoke + native assets</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/main/bindings/swift" target="_blank" rel="noopener">Swift binding · Maintenance Mode<span>SwiftPM system library</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/main/bindings/dart" target="_blank" rel="noopener">Dart binding · Maintenance Mode<span>dart:ffi</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/main/bindings/go" target="_blank" rel="noopener">Go binding · Maintenance Mode<span>separate v0.1.0 version</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/main/bindings/php" target="_blank" rel="noopener">PHP binding · Maintenance Mode<span>FFI runtime</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/main/bindings/ruby" target="_blank" rel="noopener">Ruby binding · Maintenance Mode<span>FFI runtime</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/DEPLOYMENT.md" target="_blank" rel="noopener">Deployment<span>running the server</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/SERVER.md" target="_blank" rel="noopener">HTTP server<span>configuration and operations</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/NATIVE_RUNTIME_PACKAGING.md" target="_blank" rel="noopener">Native runtime packaging<span>ABI and platform limits</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/SECURE_BOOT.md" target="_blank" rel="noopener">Secure boot<span>measured boot design</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/ci-pipeline.md" target="_blank" rel="noopener">CI pipeline<span>workflow phases and gates</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.2.0/docs/adr" target="_blank" rel="noopener">Architecture decisions<span>ADRs 0001–0004</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/tree/v4.2.0/docs/security" target="_blank" rel="noopener">Security assessments<span>issues #70–#71 and follow-ups</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/COMMERCIAL_READINESS.md" target="_blank" rel="noopener">Commercial readiness<span>deployment and release gaps</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/ROADMAP.md" target="_blank" rel="noopener">Project roadmap<span>phases and priorities</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/BENCHMARKS.md" target="_blank" rel="noopener">Benchmarks<span>raw numbers and methodology</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/performance/ISSUE_23_FINAL_GATE_AUDIT_2026-10-21.md" target="_blank" rel="noopener">Issue #23 final audit<span>local results and residual gaps</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/V4_RELEASE.md" target="_blank" rel="noopener">Release notes<span>scope and release caveats</span></a>
+<a class="rv" href="https://github.com/lecodev-26/nexus-q/blob/v4.2.0/docs/V3_V4_ROADMAP.md" target="_blank" rel="noopener">V3 and V4 status<span>version history and current boundaries</span></a>
 </div>
 </div></section>
 
+<section id="pqc-search-guides" class="section"><div class="wrap"><div class="eyebrow">/ developers / learn and integrate</div><h2>Build with <em>post-quantum cryptography.</em></h2><p>NEXUS-Q is an independent open-source Rust cryptographic engine with ML-KEM, ML-DSA and language integrations. It is not affiliated with Google and is unrelated to the discontinued Google Nexus Q media player.</p><div class="grid"><article class="card"><h3>Learn about PQC</h3><p>Understand post-quantum cryptography, ML-KEM, ML-DSA and the NIST standards.</p><a class="lk" href="/post-quantum-cryptography">Post-quantum cryptography guide ↗</a></article><article class="card"><h3>Development interfaces</h3><p>Start with the active Rust ecosystem, or review C ABI/C++ native interoperability. Historical language bindings are documented separately in Maintenance Mode.</p><a class="lk" href="/pqc-sdk">SDKs and bindings status ↗</a></article><article class="card"><h3>Install NEXUS-Q</h3><p>Follow the Rust and Cargo installation path. Native C ABI/C++ integration is documented separately.</p><a class="lk" href="/install-pqc">Installation guide ↗</a></article><article class="card"><h3>Build with Rust</h3><p>Read the active Rust development guide and release-specific package information.</p><a class="lk" href="/rust-post-quantum-cryptography">Rust guide ↗</a> · <a class="lk" href="/pqc-sdk">Historical bindings ↗</a></article></div></div></section>
 <section id="faq"><div class="wrap">
 <div class="eyebrow rv">/ faq</div>
 <h2 class="d rv">Questions people ask</h2>
@@ -559,13 +649,14 @@ cargo build --workspace --release</pre></div>
 <details><summary>Has it been audited?</summary><p>No independent external audit has been completed, and none is implied by a GitHub release. The project states it will link a public evidence package from the repository if one exists.</p></details>
 <details><summary>How does NEXUS-Q perform compared with AWS-LC?</summary><p>Performance depends on the backend and operation, so a blanket claim that NEXUS-Q is slower would be misleading. The default build uses RustCrypto; the opt-in native backend passed the reviewed CI gate of at most 1.5× AWS-LC latency for both median and p95 across all nine measured ML-KEM and ML-DSA operations. That gate allows some operations to be slower; it does not claim the native backend is faster in every case, and primitive benchmarks are not end-to-end application benchmarks.</p></details>
 <details><summary>Why combine ML-KEM with X25519?</summary><p>A hybrid keeps the key exchange protected as long as at least one of the two schemes holds up. That is the usual reasoning for hybrids while post-quantum algorithms are still young in deployment.</p></details>
-<details><summary>Can I use it from Python, Go, C, PHP or Ruby?</summary><p>Yes. Python is published on PyPI; Go is available via pkg.go.dev; PHP on Packagist; and Ruby on RubyGems. The C SDK is published on crates.io. The FFI wrappers require the C library (libnexusq) to be installed locally first. See the package table and SDK guide.</p></details>
+<details><summary>What about Python, Go, Java, Kotlin and the other language bindings?</summary><p>Python, Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift and Dart bindings remain available as historical packages in Maintenance Mode. They have not been removed or unpublished, but they are outside active development and routine releases and are not recommended for new production deployments. Rust is the sole actively maintained ecosystem. C ABI/C++ remain available for native interoperability. See the <a class="lk" href="/pqc-sdk">SDK and bindings status</a>.</p></details>
 <details><summary>What license is it under?</summary><p>You can choose either the MIT license or the Apache License 2.0, the same dual license used by much of the Rust ecosystem.</p></details>
-<details><summary>How can I help?</summary><p>Read the threat model, run the Arena yourself, review the code, and open an issue or a pull request. v4.1.2 is the latest GitHub release; independent external audit remains open. The known tag/assets provenance mismatch is a historical v4.1.1 issue. Security reports go through GitHub Security Advisories.</p></details>
+<details><summary>How can I help?</summary><p>Read the threat model, run the Arena yourself, review the code, and open an issue or a pull request. v4.2.0 is the latest GitHub release; independent external audit remains open. The known tag/assets provenance mismatch is a historical v4.1.1 issue. Security reports go through GitHub Security Advisories.</p></details>
 </div>
 </div></section>
 
-<footer><div class="wrap"><div>NEXUS-Q · MIT OR Apache-2.0 · an engineering project by <a class="lk" href="https://github.com/lecodev-26" target="_blank" rel="noopener">lecodev-26</a></div><div class="footer-links"><a href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">Repository</a><a href="https://github.com/lecodev-26/nexus-q/issues" target="_blank" rel="noopener">Issues</a><a href="https://github.com/lecodev-26/nexus-q/blob/v4.1.2/SECURITY.md" target="_blank" rel="noopener">Security</a><a href="/legal">Legal notice</a><a href="/privacy">Privacy</a><a href="/cookies">Cookies</a><a href="/accessibility">Accessibility</a></div></div></footer>
+</main>
+<footer><div class="wrap"><div>NEXUS-Q · MIT OR Apache-2.0 · an engineering project by <a class="lk" href="https://github.com/lecodev-26" target="_blank" rel="noopener">lecodev-26</a></div><div class="footer-links"><a href="/community">Community</a><a href="https://github.com/lecodev-26/nexus-q" target="_blank" rel="noopener">Repository</a><a href="https://github.com/lecodev-26/nexus-q/discussions" target="_blank" rel="noopener">Discussions</a><a href="https://github.com/lecodev-26/nexus-q/issues" target="_blank" rel="noopener">Issues</a><a href="https://github.com/lecodev-26/nexus-q/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a><a href="/playground">ML-KEM &amp; ML-DSA Playground</a><a href="/benchmarks">Benchmarks</a><a href="/apps/password">Password</a><a href="/apps/share">Share</a><a href="/legal">Legal notice</a><a href="/privacy">Privacy</a><a href="/cookies">Cookies</a><a href="/accessibility">Accessibility</a></div></div></footer>
 
 <script>
 (function(){
@@ -580,23 +671,25 @@ mb.addEventListener('click',function(){var o=menu.classList.toggle('open');mb.se
 menu.addEventListener('click',function(e){if(e.target.tagName==='A')closeMenu()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeMenu()});
 addEventListener('resize',function(){if(innerWidth>1080)closeMenu()});
-var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('on');io.unobserve(e.target)}})},{threshold:.1});
-document.querySelectorAll('.rv').forEach(function(el){io.observe(el)});
+if(!matchMedia('(pointer:coarse)').matches){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('on');io.unobserve(e.target)}})},{threshold:.1});document.querySelectorAll('.rv').forEach(function(el){io.observe(el)});}
 /* SDK cards live in a horizontal snap carousel; each disclosure opens independently. */
 document.querySelectorAll('.copy').forEach(function(b){b.addEventListener('click',function(){var t=b.parentNode.querySelector('pre').innerText;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.textContent='Copied'},function(){b.textContent='Select + copy'});setTimeout(function(){b.textContent='Copy'},1600)})});
 
 
 
-var c=document.getElementById('cv'),x=c.getContext('2d'),W,H,P=[],m={x:-999,y:-999},dpr=Math.min(devicePixelRatio||1,2),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+var c=document.getElementById('cv'),x=c.getContext('2d'),W,H,P=[],m={x:-999,y:-999},dpr=Math.min(devicePixelRatio||1,2),still=matchMedia('(prefers-reduced-motion:reduce)').matches||matchMedia('(pointer:coarse)').matches;
 function init(){var r=c.getBoundingClientRect();W=r.width;H=r.height;c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);P=[];var g=Math.max(54,Math.round(W/20));for(var i=0;i<W+g;i+=g)for(var j=0;j<H+g;j+=g){P.push({ox:i+(Math.random()-.5)*g*.5,oy:j+(Math.random()-.5)*g*.5,x:0,y:0,s:Math.random()*6.28,f:0})}P.forEach(function(p){p.x=p.ox;p.y=p.oy})}
 function draw(t){var col=getComputedStyle(root).getPropertyValue('--acc').trim()||'#5cf2d6';x.clearRect(0,0,W,H);x.fillStyle=col;x.strokeStyle=col;
 for(var k=0;k<P.length;k++){var p=P[k],dx=p.x-m.x,dy=p.y-m.y,d=Math.sqrt(dx*dx+dy*dy),f=d<170?(170-d)/170*30:0;var tx=p.ox+Math.sin(t/1700+p.s)*7+(d?dx/d*f:0),ty=p.oy+Math.cos(t/1900+p.s)*7+(d?dy/d*f:0);p.x+=(tx-p.x)*.1;p.y+=(ty-p.y)*.1;p.f=f}
 x.lineWidth=1;for(var a=0;a<P.length;a++){for(var b=a+1;b<P.length;b++){var q=P[a],r=P[b],ddx=q.x-r.x,ddy=q.y-r.y,dd=ddx*ddx+ddy*ddy;if(dd<8500){x.globalAlpha=(1-dd/8500)*.22;x.beginPath();x.moveTo(q.x,q.y);x.lineTo(r.x,r.y);x.stroke()}}}
 for(var k2=0;k2<P.length;k2++){var pp=P[k2];x.globalAlpha=.35+Math.min(.65,pp.f/30);x.beginPath();x.arc(pp.x,pp.y,1.6+pp.f/14,0,6.283);x.fill()}
 x.globalAlpha=1;if(!still)requestAnimationFrame(draw)}
-addEventListener('resize',init);var hero=document.getElementById('top');hero.addEventListener('pointermove',function(e){var r=c.getBoundingClientRect();m.x=e.clientX-r.left;m.y=e.clientY-r.top});hero.addEventListener('pointerleave',function(){m.x=m.y=-999});
-init();requestAnimationFrame(draw);
+if(!still){addEventListener('resize',init);var hero=document.getElementById('top');hero.addEventListener('pointermove',function(e){var r=c.getBoundingClientRect();m.x=e.clientX-r.left;m.y=e.clientY-r.top});hero.addEventListener('pointerleave',function(){m.x=m.y=-999});init();requestAnimationFrame(draw);}
 })();
 </script>
+<script src="/nexus-nav.js" defer></script>
+
+<script src="/nq-analytics-consent.js" defer></script>
+  <script src="/nq-bot-widget.js" defer></script>
 </body>
 </html>

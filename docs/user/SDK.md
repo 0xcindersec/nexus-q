@@ -1,84 +1,37 @@
-# SDK Guide
+# SDK and native interface guide
 
-The shipped bindings wrap the same Rust core and do not reimplement cryptography. The repository ships C, Python, Go, PHP, Ruby, TypeScript, Java, Kotlin, C#/.NET, Swift and Dart bindings; every binding except the Python one (PyO3 native extension) and the Rust crates is a thin FFI wrapper over the C SDK.
+## Supported development surface
 
-## Current bindings
+NEXUS-Q is Rust-first. Rust is the primary actively maintained development ecosystem and provides the cryptographic core, CLI, server and library APIs. Python was reactivated on 2026-12-18 as an active product in development under its [governance and API contract](../python/README.md); until its first complete release (targeted at 4.2.0) ships, the supported surface remains Rust. Use the Rust crates when integrating NEXUS-Q into Rust applications. Install the CLI and server as documented in [INSTALLATION.md](INSTALLATION.md).
 
-| Binding | Boundary | Current local surface |
-|---|---|---|
-| Rust | native crate | full core API |
-| C | C ABI | vault/version and provider metadata |
-| C++ | header-only C ABI wrapper | vault/version and provider metadata |
-| Python | PyO3 | version and limited vault surface |
-| Go | pure-Go dynamic loader over the C ABI | vault/version surface; verified runtime download on first use |
-| PHP | FFI over the C SDK | vault/version surface |
-| Ruby | FFI over the C SDK | vault/version surface |
-| TypeScript / Node.js | koffi FFI over the C SDK | vault/version surface |
-| Java | JNA over the C SDK | vault/version surface |
-| Kotlin | JNA over the C SDK | vault/version surface |
-| C# / .NET | P/Invoke over the C SDK | vault/version surface |
-| Swift | SwiftPM wrapper with verified runtime `dlopen` | vault/version surface |
-| Dart | dart:ffi over the C ABI | vault/version surface; verified runtime download on first use |
+The C ABI is retained as a low-level interoperability boundary for native applications and language runtimes. The C++ wrapper is a thin convenience layer over that ABI. These interfaces expose only the operations currently implemented by the C API; they do not imply that every Rust operation is available through FFI. See the C headers and crate documentation for the exact exported surface.
 
-See each binding's README for its exact current API and toolchain requirements.
+## Python — active product in development
+
+Python (`crates/nexusq-py`, PyPI `nexusq`) left maintenance mode on 2026-12-18 and is being rebuilt as a complete product with capability and format parity with Rust, an opaque-handle secret boundary, its own CLI and an ASGI server extra. The currently published binding is still the historical limited surface. See [NEXUS-Q for Python](../python/README.md) for the contract, security limits and delivery gates.
+
+## Historical language bindings — maintenance mode
+
+The bindings under `bindings/` (Go, PHP, Ruby, TypeScript, Java, Kotlin, .NET, Swift and Dart) are retained in the repository for historical reference and possible future redevelopment. They are not part of the active development or routine release scope. Their APIs are limited wrappers over the Rust/C boundary and do not implement independent post-quantum cryptography. They may lag behind the Rust engine and are not recommended for new production deployments.
+
+No routine feature development, compatibility guarantee, security-fix cadence or registry publication is planned for these bindings. Existing published packages remain available; this project is not removing or unpublishing them. Any future reactivation should begin with a fresh design, security review, supported API contract and dedicated CI/release plan.
+
+See [Legacy bindings](../legacy-bindings/README.md) for the inventory and maintenance policy. For migration planning, do not assume SDK parity with Rust; see the [Migration Guide](MIGRATION.md).
 
 ## Native build
 
-Build the C library:
+Build the C library from the workspace:
 
 ```bash
-cargo build -p nexusq-c
+cargo build -p nexusq-c --locked --release
 ```
 
-This produces the native library used by the C-ABI family.
-
-Python development builds use maturin:
-
-```bash
-cd crates/nexusq-py
-maturin develop
-```
-
-## Important boundary
-
-The existence of a binding in the repository does not mean it has already been published to a package registry. Registry publication is not implied by repository presence: check the installation table in [INSTALLATION.md](INSTALLATION.md) for the current publication status of each channel.
-
-The FFI bindings expose the operations the C SDK currently publishes (version, last error, vault creation and format version). More operations land as the C SDK grows; the bindings are intentionally thin so that no cryptography or business logic is duplicated outside the Rust core.
-
+This produces the native library used by consumers of the C ABI. For Rust application development, depend directly on the appropriate NEXUS-Q crates rather than going through a language binding.
 
 ## Cryptographic provider reporting
 
-The core API exposes `nexusq_core::backend_info()`. The CLI reports the same
-compile-time choice with `nexusq backend` and includes it in health/diagnostics
-JSON. The server exposes the provider in `/health` and `/v1/health`. The C ABI
-provides `nexusq_backend_name()` and `nexusq_backend_is_experimental()`, and
-Python provides `nexusq.backend_info()`. These report the provider compiled into
-the binary; they do not switch it at runtime. RustCrypto remains the default.
-The native provider is experimental and must be explicitly selected at build
-time with `native-backend`; packaged releases must not enable it implicitly.
-
-For an explicitly opted-in engineering build, enable the same feature on the
-entry point being built (the default remains RustCrypto):
-
-```bash
-cargo build -p nexusq-cli -p nexusq-server -p nexusq-c --features native-backend
-cargo run -p nexusq-cli --features native-backend -- backend --output json
-```
-
-Use `native-backend-portable` instead to exercise the portable C implementation
-without x86-64 assembly. The provider is selected at build time; a runtime
-request cannot silently switch implementations.
-
+The core API exposes `nexusq_core::backend_info()`. The CLI reports the same compile-time choice with `nexusq backend` and includes it in health/diagnostics JSON. The server exposes the provider in `/health` and `/v1/health`. The C ABI provides `nexusq_backend_name()` and `nexusq_backend_is_experimental()`. These report the provider compiled into the binary; they do not switch it at runtime. The native provider is the default since #245 (`native-backend` is a default feature of core, CLI, server, C ABI and the metacrate). Building with `--no-default-features` selects the RustCrypto fallback; the Python product (official wheels) and the WASM crate keep RustCrypto by default.
 
 ## Native C ABI runtime artifact targets
 
-The SDK runtime workflow builds version-matched default-provider artifacts for
-`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`,
-and `x86_64-pc-windows-msvc`. Each archive contains `libnexusq`, `nexusq.h`, a
-target/provider manifest, and SHA-256 checksums. Linux x64 requires glibc 2.35+;
-Linux ARM64 requires glibc 2.39+; musl/Alpine is not supported. Other
-OS/architecture/ABI combinations are not declared as prebuilt-runtime targets;
-SDKs must not substitute a binary from another target. Ordinary SDK artifacts
-use RustCrypto. The separate opt-in native-backend CI artifacts are experimental
-and are not published as the default SDK runtime; no independent audit,
-production-readiness or FIPS certification claim is made.
+The SDK runtime workflow builds version-matched default-provider artifacts for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`. Each archive contains `libnexusq`, `nexusq.h`, a target/provider manifest, and SHA-256 checksums. Linux x64 requires glibc 2.35+; Linux ARM64 requires glibc 2.39+; musl/Alpine is not supported. Other OS/architecture/ABI combinations are not declared as prebuilt-runtime targets. Ordinary SDK artifacts now contain the default native provider. The separate native-runtime CI artifacts exercise the portable-C configuration on additional targets.

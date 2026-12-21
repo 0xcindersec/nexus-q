@@ -1,8 +1,67 @@
-# NEXUS-Q Release Documentation — v4.1.2 Release and v4.1.1 History
+# NEXUS-Q Release Documentation — v4.2.0 and Release History
 
-> **Verified 2026-10-28:** NEXUS-Q v4.1.2 is the current published GitHub release. Public status: **“Audit-Ready Release. No production-readiness claim, no FIPS validation, external audit pending.”** Registry publication is tracked package by package; a source manifest at version 4.1.2 is not proof that every workspace crate has been published.
+> **Status:** v4.2.0 is the current published GitHub release
+> (2026-12-11), from annotated tag `v4.2.0` at commit
+> `84006bda4e86dce207863e0536aa37763c4333db`. Public status boundary is
+> unchanged: **no production-readiness claim, no FIPS validation,
+> external audit pending.** crates.io publication of the 4.2.0 crates is
+> a separate subsequent step and is tracked package by package; a source
+> manifest at version 4.2.0 is not proof that any crate has been
+> published to a registry.
 
-## v4.1.2 release evidence and closeout
+## v4.2.0 — Hybrid TLS and classical-crypto inventory
+
+Changes accumulated since v4.1.2 (122 commits). Full list in
+[`CHANGELOG.md`](../CHANGELOG.md).
+
+- **Native hybrid TLS 1.3** in `nexusq-server` (X25519MLKEM768), opt-in,
+  TLS 1.3 only, interop verification 8/8 including external packet capture.
+- **Classical-cryptography inventory** (`nexusq inventory`, new
+  `nexusq-inventory` crate): disk scan and observational TLS probing with
+  migration priorities, versioned JSON and redaction. Private keys are
+  classified by outer-structure metadata only; the private component is
+  never decoded.
+- **New source-only crates:** `nexusq-xks-proxy` (AWS XKS v1) and
+  `nexusq-wasm` (proof of concept). They are not published to crates.io
+  with this release.
+- **Audit log HMAC key rotation** with segment format v3; legacy v2
+  segments remain readable. **Downgrade is not supported:** v4.1.2 cannot
+  read v3 segments written by v4.2.0.
+- **Bounded vault/backup KDF parameters**, honored fail-closed; artifacts
+  outside the accepted bounds are rejected.
+- **Security hardening:** constant-time comparisons (including ML-KEM
+  decapsulation-key equality), zeroization, fail-closed clock handling,
+  storage/ACME/HA/OCSP/TSA robustness fixes, strict cargo-audit/cargo-deny
+  gates, continuous fuzzing, Miri and Dylint coverage.
+- **Rust is the sole actively maintained ecosystem.** Language bindings are
+  in Maintenance Mode and are not published with this release; existing
+  registry versions remain available.
+- **No SDK runtimes are distributed with this release.** The GitHub Release
+  assets are the Linux tarball plus SBOM, manifest, provenance and
+  checksums. Install the Rust crates with Cargo instead of downloading
+  native SDK runtime binaries: the `nexusq` executable is provided by the
+  `nexusq-cli` package (`cargo install nexusq-cli`, once that package is
+  published to crates.io); `nexusq` itself is a library metacrate.
+- **Compatibility:** no public API removals in the published Rust crates,
+  no features removed, MSRV Rust 1.88 unchanged, C ABI surface unchanged
+  (pointer contracts documented explicitly). SEC1 EC keys report curve as
+  not declared in the inventory by design (see `docs/INVENTORY.md`).
+
+### Planned publication matrix (4.2.0)
+
+In dependency order: `nexusq-kernels`, `nexusq-ml-kem`, `nexusq-ml-dsa`,
+`nexusq-core`, `nexusq-c`, `nexusq-x509`, `nexusq-inventory` (first
+publication), `nexusq-cli`, `nexusq-server`, `nexusq`.
+`nexusq-native-backend` remains at 0.1.0 and is not republished.
+`nexusq-xks-proxy`, `nexusq-wasm` and the PKI/admin/HA modules remain
+source-only. Publication requires the annotated `v4.2.0` tag, a GitHub
+Release with a matching `release-manifest.json`, and explicit dispatch of
+the publish workflow; none of that is authorized by preparing this
+document.
+
+## Historical record: v4.1.2
+
+### v4.1.2 release evidence and closeout
 
 - **GitHub Release:** [v4.1.2 — Audit-Ready Release](https://github.com/lecodev-26/nexus-q/releases/tag/v4.1.2), published 2026-10-27; public, not draft, not prerelease.
 - **Source identity:** annotated tag `v4.1.2` peels to commit `8735e5537bc687ee906ed68bdf119fc8956d9439`; this matches `HEAD`, the release manifest, and the provenance JSON in the published assets.

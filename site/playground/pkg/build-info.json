@@ -1,0 +1,72 @@
+{
+  "schema": 2,
+  "package": "nexusq-wasm",
+  "workspace_version": "4.2.0",
+  "producer": {
+    "source_commit": "719ab04efd2a2e65343650c8dd0616fdad5b916c",
+    "workflow_run_id": "50345883141",
+    "artifact_id": "17248057884"
+  },
+  "binary_input_paths": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "crates/nexusq-core",
+    "crates/nexusq-ml-dsa",
+    "crates/nexusq-ml-kem",
+    "crates/nexusq-wasm"
+  ],
+  "binary_input_digest_sha256": "3d3708495135f6a6f7c5f992b330e23b65a30eed273c9cdb8648156c8b6f5f40",
+  "verification_files_excluded_from_digest": [
+    "scripts/wasm-provenance.py",
+    ".github/workflows/playground-wasm.yml",
+    "site/playground/pkg/build-info.json"
+  ],
+  "cargo_lock_sha256": "5afc599d5a21567604fb45cb9ee455ce58c2664a0bbb59bb51663a6e0d5067cb",
+  "tools": {
+    "rust": "1.88.0",
+    "target": "wasm32-unknown-unknown",
+    "wasm_pack": "0.13.1",
+    "wasm_bindgen": "0.2.129",
+    "wasm_opt": "124",
+    "wasm_opt_flags": [
+      "-Os",
+      "--enable-bulk-memory",
+      "--enable-nontrapping-float-to-int",
+      "--enable-mutable-globals"
+    ]
+  },
+  "build_flags": [
+    "wasm-pack",
+    "build",
+    "crates/nexusq-wasm",
+    "--target",
+    "web",
+    "--release",
+    "--out-dir",
+    "<output-dir>",
+    "--out-name",
+    "nexusq_wasm"
+  ],
+  "files": {
+    "nexusq_wasm.d.ts": {
+      "sha256": "04dfec6b8284f84fa50d941d52eec71db70365f8fe280a3bbac485eb06653a71",
+      "size": 6071
+    },
+    "nexusq_wasm.js": {
+      "sha256": "984ac162229e67afd95fa7eb4a111a7af0273cad53f6f2a36611efb421c17bab",
+      "size": 21794
+    },
+    "nexusq_wasm_bg.wasm": {
+      "sha256": "fcd9dac8d849bad1a11b9358a6a1831083c18229988c16240a29a9d9f9a1edbb",
+      "size": 273687
+    },
+    "nexusq_wasm_bg.wasm.d.ts": {
+      "sha256": "e73570273940372ee04347a4fcc34dd0983741fcb6914e3bdf03cdb428c0b3d7",
+      "size": 1900
+    },
+    "package.json": {
+      "sha256": "fa2ab219e95b64ad012c73c0065827c5b4b6d8570ec68de32f8c38db64fbfa1f",
+      "size": 615
+    }
+  }
+}

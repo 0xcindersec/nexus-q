@@ -47,6 +47,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Command::Identity(cmd) => commands::identity::run(cmd, &global),
         Command::Credential(cmd) => commands::credential::run(cmd, &global),
         Command::Audit(cmd) => commands::audit::run(cmd, &global),
+        Command::Inventory(args) => commands::inventory::run(args, &global),
     }
 }
 

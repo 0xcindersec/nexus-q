@@ -4,13 +4,17 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/nexusq-enrollment"
+keywords = ["post-quantum", "acme", "est", "enrollment", "pki"]
+categories = ["cryptography", "network-programming"]
 repository.workspace = true
 description = "Policy-driven PQC certificate enrollment with EST and ACME support"
 
 [dependencies]
 axum = { workspace = true }
 base64 = "0.22"
-cms = "0.3.0-rc.0"
+cms = "0.3.0-rc.2"
 getrandom = "0.3"
 hmac = "0.13"
 async-trait = "0.1"
@@ -19,8 +23,8 @@ time = { version = "0.3.47", features = ["formatting"] }
 const-oid = { version = "0.10", features = ["db"] }
 der = { version = "0.8", features = ["std", "pem"] }
 nexusq-ml-dsa = { workspace = true, features = ["pkcs8", "getrandom", "zeroize"] }
-nexusq-x509 = { path = "../nexusq-x509", version = "4.1.2" }
-nexusq-ha = { path = "../nexusq-ha", version = "4.1.2" }
+nexusq-x509 = { path = "../nexusq-x509", version = "4.2.0" }
+nexusq-ha = { path = "../nexusq-ha", version = "4.2.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

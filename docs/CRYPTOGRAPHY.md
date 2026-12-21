@@ -18,26 +18,22 @@ implemented, tested and added to `vault::Algorithm`.
 
 ---
 
+
 ## 2. The golden rule
 
-> **We do not invent cryptography.**
+> **We do not invent production cryptography.**
 
 Concretely, this means:
 
-1. Every primitive is a standardized, peer-reviewed algorithm (NIST, IETF,
-   ISO, or equivalent).
-2. Algorithms are implemented through maintained cryptographic libraries.
-   NEXUS-Q does not write its own AES, SHA-3, or PQC primitive. This project
-   does not claim that every dependency has undergone an independent audit.
-3. We do not modify primitives, key schedules, or padding schemes.
-4. We do not compose primitives ad-hoc when a standard composition exists
-   (e.g., we use HPKE instead of rolling our own KEM+AEAD+HKDF pipeline
-   unless there is a documented reason).
-5. If we need a primitive that has no acceptable maintained implementation,
-   we do not silently replace it with a custom construction.
+1. Every production primitive is a standardized, peer-reviewed algorithm (NIST, IETF, ISO, or equivalent).
+2. Production cryptographic implementations are provided by maintained cryptographic libraries. NEXUS-Q does not replace its default AES, SHA-3, ML-KEM, or ML-DSA implementations with project-written code. This project does not claim that every dependency has undergone an independent audit.
+3. NEXUS-Q contains a separate `nexusq-kernels` crate with project-written, experimental reference kernels, including Keccak-f[1600], SHAKE128/SHAKE256, and ML-KEM/ML-DSA NTT operations. These are correctness-oriented experimental implementations, not constant-time production cryptography.
+4. The `nexusq-kernels` feature only enables the kernel dependency. Kernel call sites are enabled separately through `experimental-kernels`. The default build does not select these experimental kernels for cryptographic operations.
+5. We do not silently modify cryptographic algorithm semantics, key schedules, or padding schemes. Local changes to upstream cryptographic crates must be documented, reviewed, and tested.
+6. We do not compose primitives ad hoc when a standard composition exists. Where a project-specific envelope construction is used, it is documented as such; the current envelope is HPKE-like and is not claimed to be HPKE (RFC 9180).
+7. If we need a primitive that has no acceptable maintained implementation, we do not silently replace it with a custom construction.
 
-Any deviation from this rule requires an ADR (Architecture Decision Record)
-in the repository and explicit approval in review.
+Any deviation from this rule requires an ADR (Architecture Decision Record) in the repository and explicit approval in review. The experimental kernels are documented in ADR 0006.
 
 ---
 
@@ -160,13 +156,15 @@ truncated hash below 224 bits.
 - Used for: deriving the vault Key Encryption Key (KEK) from a user
   password.
 - Parameters (v1.0 minimum):
-  - Memory: 64 MiB
-  - Iterations: 3
-  - Parallelism: 1
-  - Salt: 16 bytes, unique per vault
-  - Output: 32 bytes
-- Parameters are stored alongside the vault (so future versions can
-  upgrade the cost).
+  - Memory: 64 MiB (maximum accepted: 256 MiB)
+  - Iterations: 3 (maximum accepted: 10)
+  - Parallelism: 1 (maximum accepted: 4)
+  - Salt: 32 bytes, unique per vault or backup
+  - Output: exactly 32 bytes
+- Parameters are stored in each vault and backup header and are used for
+  key derivation. Readers reject values below the v1 minimum, above these
+  resource ceilings, or with an unsupported output length before running
+  Argon2id. Existing v1 files retain their original derivation.
 
 **Non-password KDF:** HKDF (RFC 5869) with SHA-256
 
@@ -324,6 +322,16 @@ As of Phase 13, the code actually exposes:
 This matrix prevents the design specification from being mistaken for a
 claim that every future algorithm is already shipped.
 
+### 4.9 Known-answer test evidence
+
+The in-tree ML-KEM and ML-DSA forks are checked against NIST ACVP
+known-answer tests: a representative subset runs on every PR, and the
+complete suite pinned to ACVP-Server `v1.1.0.44` runs weekly (see
+`crates/nexusq-ml-kem/tests/acvp/` and `crates/nexusq-ml-dsa/tests/acvp/`).
+These KATs verify known-answer correctness for the tested parameter sets
+only (ML-KEM-768/1024 and ML-DSA-65); they are **not** FIPS validation or
+certification, and no such claim is made or implied.
+
 ## 5. Composition rules
 
 When combining primitives, we follow **published standards** or
@@ -371,6 +379,7 @@ with distinct `info` strings:
 - `"nexusq-audit-log-v2"` — audit chain key
 - `"nexusq-signing-v1"` — signing key
 - `"nexusq-kem-v1"` — KEM key
+- `"nexusq-sealed-v1"` — Sealed v1 AEAD key (HKDF `info` prefix; see §5.6)
 
 Every use of HKDF in NEXUS-Q MUST have a unique, documented `info` string.
 
@@ -385,6 +394,35 @@ Examples:
 - Signatures include the message type: `"nexusq-sig-doc-v1" || document`
 - KEM AAD includes the recipient's KeyId
 - Audit entries include the event type as the first field
+
+### 5.6 Sealed v1 (`NQSL`, suite `0x0001`)
+
+Sealed v1 is anonymous public-key encryption in `nexusq-core`
+(`crypto::sealed`), frozen by issue #290. Suite `0x0001`
+(`NEXUSQ_SUITE_SEALED_XWING_HKDF_SHA256_AES256GCM_V1`) is exactly:
+
+- X-Wing ML-KEM-768 || X25519; recipient public key 1216 bytes,
+  KEM ciphertext 1120 bytes, fresh encapsulation per message.
+- HKDF-SHA256 with
+  `salt = SHA-256("nexusq-sealed-v1-salt" || kem_ciphertext || recipient_public_key)`
+  and `info = "nexusq-sealed-v1" || suite_id_u16be || context_len_u16be || context`.
+- AES-256-GCM, fresh random 96-bit nonce, 128-bit tag.
+- Mandatory public UTF-8 context of 1–1024 bytes; plaintext at most
+  16 MiB; complete header `artifact[0..1141+N]` as AAD, where `N` is
+  the context byte length. Layout: `NQSL` || version `1` ||
+  suite `0x0001` || KEM ciphertext (1120) || nonce (12) ||
+  context length `u16be` || context || ciphertext || tag (16).
+
+Unknown suites fail closed before decapsulation. There is no fallback,
+negotiation, downgrade, or automatic legacy interpretation; any future
+legacy support must be explicit read-only opt-in under #290 policy.
+
+Sealed v1 provides confidentiality/integrity to an authentically obtained
+recipient public key. It provides **no sender authentication**: anyone
+with the recipient public key can seal a message. It also provides no
+replay protection, metadata hiding, or protection after recipient-key
+compromise. Context and lengths are public; secrets must not be placed
+in the context.
 
 ---
 
@@ -407,12 +445,15 @@ Examples:
 
 ## 7. Algorithm versioning
 
-Every algorithm identifier in NEXUS-Q is:
+Current vault algorithm identifiers are `ed25519`, `mlkem512`, `mlkem768`, `mlkem1024`, `mldsa44`, `mldsa65`, `mldsa87`, `slhdsa-shake128f`, `aes256gcm`, and `chacha20poly1305`. They are stored in key metadata and validated fail-closed.
+Envelope and credential formats carry their own version and algorithm fields.
+Do not invent `@v1`-style identifiers for the current vault format.
 
-- **Versioned:** `ml-kem-768@v1`, `aes-256-gcm@v1`
-- **Explicit:** never inferred from context
-- **Stored:** in the envelope header or key metadata
-- **Validated:** unknown IDs are rejected (fail-closed)
+Vault `mlkem512` is plain FIPS 203 ML-KEM-512: it has no X25519 component and
+is not a hybrid substitute or default where hybrid protection is required.
+Vault `mlkem768` and `mlkem1024` denote hybrid ML-KEM + X25519 keys, not plain
+ML-KEM keys. The optional native backend covers only ML-KEM-768/1024 and
+ML-DSA-65; ML-KEM-512 and ML-DSA-44/87 always use the RustCrypto path.
 
 When a new version of an algorithm is standardized (e.g., ML-KEM-1024
 becomes the default), we add a **new identifier**; we never change the
@@ -438,7 +479,11 @@ NEXUS-Q is designed so that algorithms can be replaced without breaking
 existing data:
 
 - Algorithm IDs are stored with the data, not compiled in.
-- Migration tools re-encrypt data under new algorithms when a user opts in.
+- Key lifecycle states allow old keys to remain available for historical
+  decrypt/verify while new keys are introduced.
+- There is currently **no general automatic data re-encryption or rewrapping
+  tool**. Applications must implement, verify, and audit any stored-data
+  migration procedure themselves; see the [Migration Guide](user/MIGRATION.md).
 - No algorithm is assumed to be permanent; even SHA-256 and AES-256 will
   eventually be replaced.
 
@@ -463,9 +508,17 @@ algorithm we do not trust, we refuse the operation; we do not fall back.
 - RFC 5869 — HKDF
 - RFC 8439 — ChaCha20-Poly1305
 - RFC 8032 — Ed25519
-- RFC 9180 — HPKE
+- RFC 9180 — HPKE (Informational; reference composition, not a claim that the current envelope is HPKE)
 - RFC 7693 — BLAKE2
-- draft-irtf-cfrg-hybrid-kems — Hybrid KEMs (in progress)
+- NIST IR 8547 — Transition to Post-Quantum Cryptography Standards (Final, 2026-10-27)
+- RFC 9846 — TLS 1.3 (Proposed Standard; obsoletes RFC 8446)
+- RFC 9954 — Hybrid Key Exchange in TLS 1.3 (Informational)
+- RFC 10024 — PQ/T Hybrid Key Agreement Mechanisms for TLS 1.3 (Proposed Standard)
+- RFC 9881 — ML-DSA in X.509 (Proposed Standard)
+- RFC 9909 — SLH-DSA in X.509 (Proposed Standard)
+- RFC 9935 — ML-KEM Algorithm Identifiers for X.509 (Proposed Standard)
+- RFC 10073 — Composite ML-DSA for Use in X.509 PKI (Proposed Standard; `id-MLDSA65-Ed25519-SHA512` profile implemented in `nexusq-x509`, opt-in `composite` feature)
+- RFC 9763 — Related Certificates for Use in Multiple Authentications within a Protocol (dual classical + ML-DSA pairs; see `docs/CERTIFICATES.md`)
 
 ### Recommended reading
 

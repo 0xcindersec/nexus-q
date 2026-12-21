@@ -34,11 +34,20 @@ Optional:
 NEXUSQ_SERVER_ADDR=127.0.0.1:8443
 NEXUSQ_SERVER_RATE_LIMIT=60
 NEXUSQ_SERVER_MAX_BODY_BYTES=1048576
+NEXUSQ_TLS_CERT_FILE=/etc/nexusq/cert.pem
+NEXUSQ_TLS_KEY_FILE=/etc/nexusq/key.pem
 NEXUSQ_TRUSTED_TLS_TERMINATION=0
+NEXUSQ_TRUSTED_PROXY_IPS=
 RUST_LOG=nexusq_server=info
 ```
 
-The server rejects non-loopback binds unless trusted TLS termination is explicitly enabled.
+`NEXUSQ_TLS_CERT_FILE` and `NEXUSQ_TLS_KEY_FILE` must be set together to enable
+native hybrid TLS 1.3. TLS is off by default. The server rejects non-loopback
+binds unless native TLS is configured or trusted TLS termination is explicitly
+enabled with its required trusted-proxy configuration. Native TLS prefers
+`X25519MLKEM768`, retains classical TLS 1.3 fallback, and currently requires a
+classical leaf certificate. See the [Migration Guide](MIGRATION.md) for
+cutover, verification, hardening, and rollback.
 
 ## Operational endpoints
 

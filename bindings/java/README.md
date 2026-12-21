@@ -1,5 +1,8 @@
 # NEXUS-Q Java SDK
 
+
+> **Maintenance mode — historical binding.** This package is retained for reference and possible future redevelopment. It is not part of the actively maintained NEXUS-Q product surface, may expose only a limited subset of the Rust engine, and is not recommended for new production deployments. No routine feature work, compatibility guarantee or registry release is planned. Existing published packages remain available. The supported implementation is Rust; use the C ABI for native interoperability.
+
 Java bindings for NEXUS-Q. A thin wrapper over the
 [C SDK](../../crates/nexusq-c) using [JNA](https://github.com/java-native-access/jna).
 It does not reimplement anything: every call goes through `libnexusq`.

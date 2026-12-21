@@ -10,7 +10,7 @@ name: NEXUS-Q Gate A/A control (informational)
 # the 1.5x p95 limit. The threshold and the gate itself are not changed.
 
 on:
-  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build pinned AWS-LC and adapter (same commands as the gate)
         run: |
           sudo apt-get update && sudo apt-get install -y cmake ninja-build build-essential

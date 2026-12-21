@@ -14,7 +14,7 @@ NEXUS-Q does not by itself defeat:
 
 - a fully compromised operating system or privileged local attacker;
 - physical extraction or cold-boot attacks;
-- insecure deployment of the server without a TLS boundary;
+- insecure deployment of the server without native TLS or a trusted TLS boundary;
 - compromised application code that legitimately asks NEXUS-Q to perform an allowed operation.
 
 Hardware-backed security and attestation require actual platform support.
@@ -30,6 +30,11 @@ Never log or commit:
 - generated audit/log files containing sensitive operational context.
 
 Use file permissions and an external secret mechanism for production credentials.
+
+Hybrid TLS key establishment does not by itself make certificate
+authentication post-quantum, and classical fallback connections do not have
+post-quantum key-establishment protection. See the
+[Migration Guide](MIGRATION.md) for verification and rollback rules.
 
 ## Server authentication
 

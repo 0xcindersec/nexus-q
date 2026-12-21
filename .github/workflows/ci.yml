@@ -1,0 +1,228 @@
+name: NEXUS-Q Fast CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Git ref or commit SHA to validate'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexusq-fast-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workspace:
+    name: Rust workspace — fast checks and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@1.88.0
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check Rust toolchain policy
+        run: |
+          python3 .github/scripts/check-rust-toolchain-policy.py
+          python3 .github/scripts/check-rust-toolchain-policy.test.py
+      - name: Enforce unsafe-code SAFETY policy
+        run: python3 .github/scripts/check-unsafe-policy.py
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check workspace
+        run: cargo check --workspace --exclude nexusq-py --all-targets --locked
+      - name: Clippy workspace
+        run: cargo clippy --workspace --exclude nexusq-py --all-targets --locked -- -D warnings
+      - name: Test workspace
+        run: cargo test --workspace --exclude nexusq-py --locked
+      - name: Check zeroize is a default feature (standalone crates, #83 M6)
+        run: |
+          cargo test -p nexusq-ml-kem --locked --test zeroize_defaults
+          cargo test -p nexusq-ml-dsa --locked --test zeroize_defaults
+      - name: Check RustCrypto fallback (default features off)
+        run: |
+          cargo check -p nexusq-core -p nexusq-cli -p nexusq-server -p nexusq-c --no-default-features --all-targets --locked
+          cargo test -p nexusq-core --no-default-features --locked backend_info_tests
+
+  # The release gate (v4-release.yml) runs clippy on @stable, whose
+  # newer lints are invisible to the pinned 1.88.0 job above. This
+  # blocking job runs the identical clippy command on @stable in
+  # regular CI so new lints surface on PRs, not at release time.
+  # The 1.88.0 job remains the MSRV guarantee; rust-version is
+  # unchanged.
+  clippy-stable:
+    name: Clippy workspace — stable toolchain (release-gate parity)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: clippy-stable
+      - name: Clippy workspace (stable)
+        run: cargo clippy --workspace --exclude nexusq-py --all-targets --locked -- -D warnings
+
+  docker:
+    name: Docker image and Compose smoke test (no publication)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          submodules: recursive
+      - name: Install Debian archive keyring for verified apt metadata
+        run: |
+          # The runner image preconfigures Microsoft's apt repository,
+          # which this job never uses (debian-archive-keyring comes
+          # from the Ubuntu archive). It returned HTTP 403 for the
+          # ubuntu/26.04 "resolute" suite on 2026-12-17, failing
+          # apt-get update before anything was installed. Remove
+          # only that unused third-party source, explicitly and
+          # logged; apt-get update still fails hard if the Ubuntu
+          # archive itself is unavailable or unsigned.
+          # (|| true: absence of the source is fine, nothing to remove)
+          grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ \
+            | while read -r src; do
+                echo "Removing unused runner apt source: $src"
+                sudo rm -f "$src"
+              done || true
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends debian-archive-keyring
+          deploy/docker/apt-source-check.test.sh
+          deploy/docker/apt-gpg-check.test.sh
+      # Docker Hub's anonymous auth endpoint throttles GitHub's shared
+      # runner IPs (401 "incorrect username or password" on
+      # auth.docker.io even with no credentials configured; observed
+      # 2026-12-16). Pull the exact digest-pinned frontend and base
+      # images through Google's public Docker Hub mirror instead, with
+      # an empty DOCKER_CONFIG so no inherited credentials are sent.
+      # Every reference is pinned by the same sha256 digest as the
+      # Dockerfile, so the mirror cannot substitute different content;
+      # the greps below fail the job if these digests ever drift from
+      # the Dockerfile. The build itself is unchanged (BuildKit,
+      # RUN --mount=type=cache, same smoke test) and --pull=false
+      # guarantees it uses only these verified local images.
+      - name: Pull pinned frontend and base images via mirror (anonymous)
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-anonymous
+        run: |
+          mkdir -p "$DOCKER_CONFIG"
+          frontend="mirror.gcr.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
+          builder="mirror.gcr.io/library/rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85"
+          runtime="mirror.gcr.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
+          for digest in \
+            sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 \
+            sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 \
+            sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e; do
+            grep -Fq "$digest" Dockerfile || {
+              echo "digest $digest not in Dockerfile; update ci.yml mirror pins" >&2
+              exit 1
+            }
+          done
+          docker pull "$frontend"
+          docker pull "$builder"
+          docker pull "$runtime"
+          docker tag "$builder" rust:1.100.1-bookworm
+          docker tag "$runtime" debian:bookworm-slim
+          echo "BUILDKIT_SYNTAX=$frontend" >> "$GITHUB_ENV"
+      - name: Build image locally (never pushed)
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-anonymous
+        run: |
+          apt_security_index_id="$(deploy/docker/apt-security-index-id.sh)"
+          docker build --pull=false --tag nexusq-server:local \
+            --build-arg "BUILDKIT_SYNTAX=$BUILDKIT_SYNTAX" \
+            --build-arg "APT_SECURITY_INDEX_ID=$apt_security_index_id" \
+            --build-arg "CARGO_LOCK_SHA256=$(sha256sum Cargo.lock | cut -d ' ' -f 1)" \
+            --build-arg "IMAGE_REVISION=${{ github.sha }}" .
+      - name: Validate Compose and run local smoke test
+        run: |
+          mkdir -p secrets
+          umask 077
+          openssl rand -hex 32 > secrets/server_token.txt
+          printf '%s' 'ci-only-vault-password' > secrets/vault_password.txt
+          # Compose file secrets preserve host ownership/permissions and
+          # ignore uid/gid/mode attributes, so prepare them for the
+          # container's non-root UID/GID exactly as docs/DOCKER.md says.
+          sudo chown 10001:10001 secrets/server_token.txt secrets/vault_password.txt
+          sudo chmod 0400 secrets/server_token.txt secrets/vault_password.txt
+          docker compose config --quiet
+          # Cleanup runs only when this step exits, after every check
+          # below; the volume is never removed between the two starts.
+          trap 'docker compose logs nexusq-server || true; docker compose down -v' EXIT
+
+          wait_ready() {
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --insecure https://127.0.0.1:8443/health >/dev/null \
+                && curl --fail --silent --insecure https://127.0.0.1:8443/readyz >/dev/null; then
+                return 0
+              fi
+              sleep 2
+            done
+            echo "container did not become healthy" >&2
+            return 1
+          }
+
+          cert_fingerprint() {
+            docker compose exec -T nexusq-server \
+              openssl x509 -in /var/lib/nexusq/tls/cert.pem \
+              -noout -fingerprint -sha256
+          }
+
+          vault_present() {
+            docker compose exec -T nexusq-server \
+              sh -c 'test -s /var/lib/nexusq/vault.nqx'
+          }
+
+          vault_sha256() {
+            docker compose exec -T nexusq-server \
+              sh -c "openssl dgst -sha256 -r /var/lib/nexusq/vault.nqx | cut -d ' ' -f 1"
+          }
+
+          # First start: creates the vault and TLS pair in the volume.
+          docker compose up -d --no-build
+          wait_ready
+          vault_present
+          vault_hash_before="$(vault_sha256)"
+          fingerprint_before="$(cert_fingerprint)"
+          echo "initial certificate $fingerprint_before"
+
+          # Recreate the container without removing the named volume,
+          # then prove the exact same vault and certificate survived.
+          docker compose up -d --no-build --force-recreate
+          wait_ready
+          vault_present
+          vault_hash_after="$(vault_sha256)"
+          if [ "$vault_hash_before" != "$vault_hash_after" ]; then
+            echo "vault contents changed across container recreate" >&2
+            exit 1
+          fi
+          echo "vault contents unchanged across container recreate"
+          fingerprint_after="$(cert_fingerprint)"
+          echo "certificate after recreate $fingerprint_after"
+          if [ "$fingerprint_before" != "$fingerprint_after" ]; then
+            echo "TLS certificate changed across container recreate" >&2
+            exit 1
+          fi
+          echo "vault and TLS certificate persisted across container recreate"

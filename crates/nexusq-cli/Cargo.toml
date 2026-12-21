@@ -6,6 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/nexusq-cli"
+readme = "README.md"
+keywords = ["post-quantum", "cryptography", "cli", "pqc", "inventory"]
+categories = ["cryptography", "command-line-utilities"]
 repository.workspace = true
 
 [[bin]]
@@ -13,12 +18,13 @@ name = "nexusq"
 path = "src/main.rs"
 
 [features]
-default = []
+default = ["native-backend"]
 native-backend = ["nexusq-core/native-backend"]
 native-backend-portable = ["nexusq-core/native-backend-portable"]
 
 [dependencies]
-nexusq-core = { workspace = true }
+nexusq-core = { path = "../nexusq-core", version = "4.2.0", default-features = false }
+nexusq-inventory = { workspace = true }
 thiserror = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }

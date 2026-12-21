@@ -82,7 +82,7 @@ module Nexusq
   # Reports the provider compiled into the loaded library; it does not switch providers.
   def self.backend_info
     name = nexusq_backend_name
-    { name: name, experimental: nexusq_backend_is_experimental != 0, native_available: name == "native-experimental" }
+    { name: name, experimental: nexusq_backend_is_experimental != 0, native_available: name == "native" }
   end
 
   def self.last_error

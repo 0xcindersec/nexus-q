@@ -1,0 +1,55 @@
+name: NEXUS-Q ACVP KAT Full Suite
+
+on:
+  schedule:
+    - cron: '23 3 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned ACVP-Server tag v1.1.0.44; see crates/*/tests/acvp/README.md.
+  ACVP_COMMIT: c719d09ba78c58c8a2083f0967c23fafb2e088bc
+
+jobs:
+  acvp-full:
+    name: full ACVP KAT suite (pinned v1.1.0.44)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.88.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Download pinned ACVP projections
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/acvp-full"
+          BASE="https://raw.githubusercontent.com/usnistgov/ACVP-Server/${ACVP_COMMIT}/gen-val/json-files"
+          for suite in \
+            ML-KEM-keyGen-FIPS203 \
+            ML-KEM-encapDecap-FIPS203 \
+            ML-DSA-keyGen-FIPS204 \
+            ML-DSA-sigGen-FIPS204 \
+            ML-DSA-sigVer-FIPS204
+          do
+            curl -sSfL --retry 3 \
+              -o "$RUNNER_TEMP/acvp-full/${suite}.json" \
+              "$BASE/${suite}/internalProjection.json"
+          done
+      - name: Verify projection checksums
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/acvp-full"
+          sha256sum -c "$GITHUB_WORKSPACE/crates/nexusq-ml-kem/tests/acvp/SHA256SUMS-full"
+          sha256sum -c "$GITHUB_WORKSPACE/crates/nexusq-ml-dsa/tests/acvp/SHA256SUMS-full"
+      - name: Run full ACVP KAT suite
+        run: |
+          set -euo pipefail
+          export NEXUSQ_ACVP_DIR="$RUNNER_TEMP/acvp-full"
+          cargo test --locked \
+            -p nexusq-ml-kem \
+            --test acvp_key_gen --test acvp_encap_decap
+          cargo test --locked \
+            -p nexusq-ml-dsa \
+            --test acvp_key_gen --test acvp_sig_gen --test acvp_sig_ver

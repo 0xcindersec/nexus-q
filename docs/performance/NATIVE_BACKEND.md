@@ -1,8 +1,12 @@
 # Experimental native backend (Rust API + C + assembly)
 
-Status (2026-10-19): **integrated into `main` as an experimental, standalone native backend, and wired into `nexusq-core` behind an explicit opt-in `native-backend` feature by PR [#55](https://github.com/lecodev-26/nexus-q/pull/55).** PR [#54](https://github.com/lecodev-26/nexus-q/pull/54) merged commit [`1c03968e9b8d5578020e571e2f25edc5a7165607`](https://github.com/lecodev-26/nexus-q/commit/1c03968e9b8d5578020e571e2f25edc5a7165607). Engineering snapshot: [`v4-engineering-2026-10-16`](https://github.com/lecodev-26/nexus-q/tree/v4-engineering-2026-10-16). The reviewed native-backend CI passed the official 1.5× median-and-p95 gate with its threshold unchanged. This is evidence for the isolated measured backend operations only. **The default build of `nexusq-core`, the CLI, the server and the SDKs still uses RustCrypto; the native path is opt-in only and is not enabled by default anywhere**, and this document does not claim end-to-end acceleration, production readiness, independent audit or FIPS validation. Main-branch CI status is live and should be checked in [GitHub Actions](https://github.com/lecodev-26/nexus-q/actions) rather than inferred from historical run tables.
+Status (updated 2026-12-17, #245): **the native backend is now the default provider** for ML-KEM-768/1024 and ML-DSA-65 in `nexusq-core`, the CLI, the server, the C ABI and the metacrate (`native-backend` default feature), with a `--no-default-features` RustCrypto fallback (required on wasm32; the Python binding keeps RustCrypto by default). Released v4.2.0 still defaults to RustCrypto. This document does not claim end-to-end acceleration, production readiness, independent audit or FIPS validation. Main-branch CI status is live and should be checked in [GitHub Actions](https://github.com/lecodev-26/nexus-q/actions) rather than inferred from historical run tables.
 
 This file is a technical design/evidence record. Older measurements and verdicts below remain historical and must be interpreted against their exact commit and harness. The former Issue #48 is closed; its checklist is retained for historical traceability, not as an active task tracker.
+
+## Independent audit boundary
+
+The native backend was excluded from the NEXUS-Q v4.1.2 independent external audit. This is a maintainer-approved scope decision, not an audit result or security approval. Since #245 it is the default provider, which makes a separate scope, platform/configuration inventory, and independent review more important, not less; it must not be treated as production-ready or audited. See [`docs/security/NATIVE_BACKEND_AUDIT_SCOPE.md`](../security/NATIVE_BACKEND_AUDIT_SCOPE.md).
 
 ## Architecture
 

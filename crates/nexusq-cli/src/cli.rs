@@ -43,6 +43,34 @@ pub struct HealthArgs {
 /// Arguments for diagnostics. This is intentionally read-only.
 pub type DiagnosticsArgs = HealthArgs;
 
+/// Arguments for `nexusq inventory`.
+///
+/// Paths and endpoints are always explicit: there is no default scan
+/// root and no network discovery. Private keys are classified by
+/// outer-structure metadata only; private material is never accessed.
+#[derive(Debug, Args)]
+pub struct InventoryArgs {
+    /// Files or directories to scan for certificates and keys.
+    pub paths: Vec<PathBuf>,
+
+    /// TLS endpoint to probe (`host` or `host:port`); repeatable.
+    #[arg(long = "tls", value_name = "HOST[:PORT]")]
+    pub tls_endpoints: Vec<String>,
+
+    /// Per-attempt timeout for TLS probing, in seconds.
+    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u64).range(1..=120))]
+    pub timeout_secs: u64,
+
+    /// Omit private keys entirely (private blocks are not decoded).
+    #[arg(long)]
+    pub no_keys: bool,
+
+    /// Strip paths, names and hostnames from the report so it can be
+    /// shared without revealing them.
+    #[arg(long)]
+    pub redact: bool,
+}
+
 /// Output format for command results.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum OutputFormat {
@@ -91,6 +119,9 @@ pub enum Command {
     /// Inspect and verify the audit log.
     #[command(subcommand)]
     Audit(AuditCommand),
+
+    /// Inventory classical cryptography on disk and on TLS endpoints.
+    Inventory(InventoryArgs),
 }
 
 // =============================================================================
@@ -106,6 +137,8 @@ pub enum VaultCommand {
     Status(VaultStatusArgs),
     /// Attach an audit log directory to the vault.
     AttachAudit(VaultAttachAuditArgs),
+    /// Migrate vault storage encryption to another cipher.
+    Migrate(VaultMigrateArgs),
 }
 
 /// Arguments for `vault create`.
@@ -131,6 +164,30 @@ pub struct VaultCreateArgs {
 pub struct VaultStatusArgs {
     /// Path of the vault file.
     pub path: PathBuf,
+}
+
+/// Arguments for `vault migrate`.
+#[derive(Debug, Args)]
+pub struct VaultMigrateArgs {
+    /// Path of the vault file.
+    pub path: PathBuf,
+    /// Target vault cipher.
+    #[arg(long, value_enum)]
+    pub cipher: VaultCipherArg,
+    /// Read the vault password from a file instead of prompting.
+    #[arg(long, value_name = "PATH")]
+    pub password_file: Option<PathBuf>,
+}
+
+/// Vault storage ciphers selectable from the CLI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum VaultCipherArg {
+    /// AES-256-GCM.
+    #[value(name = "aes256gcm")]
+    Aes256Gcm,
+    /// ChaCha20-Poly1305.
+    #[value(name = "chacha20poly1305")]
+    ChaCha20Poly1305,
 }
 
 /// Arguments for `vault attach-audit`.
@@ -221,9 +278,27 @@ pub enum AlgorithmArg {
     /// Ed25519 signing key.
     #[value(name = "ed25519")]
     Ed25519,
-    /// ML-KEM-768 post-quantum KEM key.
+    /// Plain ML-KEM-512 KEM key (not hybrid).
+    #[value(name = "mlkem512")]
+    MlKem512,
+    /// ML-KEM-768 + X25519 hybrid KEM key.
     #[value(name = "mlkem768")]
     MlKem768,
+    /// ML-KEM-1024 + X25519 hybrid KEM key.
+    #[value(name = "mlkem1024")]
+    MlKem1024,
+    /// ML-DSA-44 signing key.
+    #[value(name = "mldsa44")]
+    MlDsa44,
+    /// ML-DSA-65 signing key.
+    #[value(name = "mldsa65")]
+    MlDsa65,
+    /// ML-DSA-87 signing key.
+    #[value(name = "mldsa87")]
+    MlDsa87,
+    /// SLH-DSA-SHAKE-128f signing key.
+    #[value(name = "slhdsa-shake128f")]
+    SlhDsaShake128f,
     /// AES-256-GCM symmetric key.
     #[value(name = "aes256gcm")]
     Aes256Gcm,
@@ -591,5 +666,26 @@ mod tests {
             "sign",
         ]);
         assert!(result.is_err());
+    }
+    #[test]
+    fn parses_vault_migrate() {
+        let cli = Cli::try_parse_from([
+            "nexusq",
+            "vault",
+            "migrate",
+            "v.nqv",
+            "--cipher",
+            "chacha20poly1305",
+            "--password-file",
+            "pw.txt",
+        ])
+        .unwrap();
+        match cli.command {
+            Command::Vault(VaultCommand::Migrate(args)) => {
+                assert_eq!(args.path, PathBuf::from("v.nqv"));
+                assert_eq!(args.cipher, VaultCipherArg::ChaCha20Poly1305);
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
     }
 }

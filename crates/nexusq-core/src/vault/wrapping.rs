@@ -27,9 +27,10 @@
 
 use zeroize::Zeroizing;
 
-use crate::crypto::aead::{self, AeadError, Algorithm as AeadAlgorithm};
+use crate::crypto::aead::{self, AeadError};
 use crate::crypto::random::{OsRandomSource, RandomError, RandomSource};
 
+use super::header::VaultCipher;
 use super::key_id::KeyId;
 
 /// Length of the nonce prefix in a wrapped blob.
@@ -67,12 +68,22 @@ pub enum WrappingError {
 /// or [`WrappingError::Aead`] if the encryption fails (in practice this
 /// only happens for invalid key lengths, which we control).
 pub fn wrap(material: &[u8], kek: &[u8], key_id: &KeyId) -> Result<Vec<u8>, WrappingError> {
+    wrap_with_cipher(VaultCipher::Aes256Gcm, material, kek, key_id)
+}
+
+/// Wraps with an explicit vault cipher and a fresh nonce.
+pub fn wrap_with_cipher(
+    cipher: VaultCipher,
+    material: &[u8],
+    kek: &[u8],
+    key_id: &KeyId,
+) -> Result<Vec<u8>, WrappingError> {
     let rng = OsRandomSource::new();
     let mut nonce = [0u8; NONCE_LEN];
     rng.fill_bytes(&mut nonce)?;
 
     let aad = key_id.as_str().as_bytes();
-    let ciphertext = aead::encrypt(AeadAlgorithm::Aes256Gcm, kek, &nonce, aad, material)?;
+    let ciphertext = aead::encrypt(cipher.to_aead(), kek, &nonce, aad, material)?;
 
     let mut out = Vec::with_capacity(NONCE_LEN + ciphertext.len());
     out.extend_from_slice(&nonce);
@@ -95,13 +106,23 @@ pub fn unwrap(
     kek: &[u8],
     key_id: &KeyId,
 ) -> Result<Zeroizing<Vec<u8>>, WrappingError> {
+    unwrap_with_cipher(VaultCipher::Aes256Gcm, wrapped, kek, key_id)
+}
+
+/// Unwraps with an explicit vault cipher.
+pub fn unwrap_with_cipher(
+    cipher: VaultCipher,
+    wrapped: &[u8],
+    kek: &[u8],
+    key_id: &KeyId,
+) -> Result<Zeroizing<Vec<u8>>, WrappingError> {
     if wrapped.len() < NONCE_LEN + TAG_LEN {
         return Err(WrappingError::Truncated);
     }
     let (nonce, ciphertext) = wrapped.split_at(NONCE_LEN);
 
     let aad = key_id.as_str().as_bytes();
-    let plaintext = aead::decrypt(AeadAlgorithm::Aes256Gcm, kek, nonce, aad, ciphertext)?;
+    let plaintext = aead::decrypt(cipher.to_aead(), kek, nonce, aad, ciphertext)?;
     Ok(Zeroizing::new(plaintext))
 }
 
@@ -183,6 +204,18 @@ mod tests {
         let id = sample_key_id();
         let mut wrapped = wrap(b"data", &KEK, &id).unwrap();
         wrapped[0] ^= 0x01;
+        assert!(unwrap(&wrapped, &KEK, &id).is_err());
+    }
+    #[test]
+    fn chacha_wrap_roundtrip_and_aes_rejection() {
+        let id = sample_key_id();
+        let wrapped = wrap_with_cipher(VaultCipher::ChaCha20Poly1305, b"data", &KEK, &id).unwrap();
+        assert_eq!(
+            unwrap_with_cipher(VaultCipher::ChaCha20Poly1305, &wrapped, &KEK, &id)
+                .unwrap()
+                .as_slice(),
+            b"data"
+        );
         assert!(unwrap(&wrapped, &KEK, &id).is_err());
     }
 }

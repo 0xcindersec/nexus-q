@@ -3,11 +3,13 @@ use crate::{
     crypto::{G, J},
     param::{DecapsulationKeySize, ExpandedDecapsulationKey, KemParams},
     pke::{DecryptionKey, EncryptionKey},
+    wipe,
 };
 use array::{
     Array, ArraySize,
     sizes::{U32, U64},
 };
+use core::fmt;
 use kem::{
     Ciphertext, Decapsulate, Decapsulator, Generate, InvalidKey, Kem, KeyExport, KeyInit,
     KeySizeUser,
@@ -21,9 +23,52 @@ use rand_core::{TryCryptoRng, TryRng};
 #[cfg(feature = "zeroize")]
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+/// RAII guard for the temporary owned copy of `z` (the implicit-rejection
+/// secret) made while constructing a [`DecapsulationKey`] from expanded
+/// bytes (issue #83, finding M5).
+///
+/// `P::split_dk` only borrows `z` from the caller's expanded encoding, so
+/// construction needs an owned copy for the key itself. Holding that copy
+/// in this guard wipes the temporary on drop — on the normal return and on
+/// every early return (e.g. failed public-key validation in
+/// `from_expanded`) — instead of leaving it in a plain stack slot. The copy
+/// that becomes part of the `DecapsulationKey` is separate and untouched.
+/// Wiping is best-effort and only promised with the `zeroize` feature (see
+/// [`wipe`]); it never guarantees physical erasure.
+struct TemporaryZ(B32);
+
+impl TemporaryZ {
+    fn new(z: &B32) -> Self {
+        Self(z.clone())
+    }
+
+    /// The persistent copy stored in the constructed key.
+    fn boxed_copy(&self) -> MaybeBox<B32> {
+        MaybeBox::new(self.0.clone())
+    }
+
+    fn wipe_now(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+impl Drop for TemporaryZ {
+    fn drop(&mut self) {
+        self.wipe_now();
+    }
+}
+
 /// A `DecapsulationKey` provides the ability to generate a new key pair, and decapsulate an
 /// encapsulated shared key.
-#[derive(Clone, Debug)]
+///
+/// `Debug` output is redacted and never contains key material: formatting a
+/// `DecapsulationKey` with `{:?}` or `{:#?}` (directly, nested in another type, or in a
+/// log/error message) prints only `DecapsulationKey { .. }`.
+///
+/// `Clone` duplicates the secret key material in memory; each copy is an independent
+/// secret that must be protected (and, with the `zeroize` feature, is zeroized on drop).
+/// Prefer moving or borrowing a key over cloning it.
+#[derive(Clone)]
 pub struct DecapsulationKey<P>
 where
     P: KemParams,
@@ -41,6 +86,18 @@ where
     z: MaybeBox<B32>,
 }
 
+// Manual `Debug` that never formats secret material (`dk_pke`, `d`, `z`), mirroring
+// `nexusq-ml-dsa`'s `SigningKey`. The derived impl printed the full seed and the
+// secret vector coefficients; see issue #302.
+impl<P> fmt::Debug for DecapsulationKey<P>
+where
+    P: KemParams,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DecapsulationKey").finish_non_exhaustive()
+    }
+}
+
 impl<P> DecapsulationKey<P>
 where
     P: KemParams,
@@ -48,8 +105,10 @@ where
     /// Create a [`DecapsulationKey`] instance from a 64-byte random seed value.
     #[inline]
     #[must_use]
-    pub fn from_seed(seed: Seed) -> Self {
+    pub fn from_seed(mut seed: Seed) -> Self {
         let (d, z) = seed.split();
+        // The owned seed copy is redundant once split (#83, M5).
+        wipe(&mut seed);
         Self::generate_deterministic(d, z)
     }
 
@@ -63,6 +122,8 @@ where
     #[deprecated(since = "0.3.0", note = "use `DecapsulationKey::from_seed` instead")]
     pub fn from_expanded(enc: &ExpandedDecapsulationKey<P>) -> Result<Self, InvalidKey> {
         let (dk_pke, ek_pke, h, z) = P::split_dk(enc);
+        // Guard first: early returns below must wipe the temporary `z` copy.
+        let z = TemporaryZ::new(z);
         let dk_pke = MaybeBox::new(DecryptionKey::from_bytes(dk_pke));
         let ek_pke = EncryptionKey::from_bytes(ek_pke)?;
 
@@ -75,7 +136,7 @@ where
             dk_pke,
             ek,
             d: None,
-            z: MaybeBox::new(z.clone()),
+            z: z.boxed_copy(),
         })
     }
 
@@ -87,6 +148,7 @@ where
     #[doc(hidden)]
     pub fn from_generated_expanded_bytes(enc: &ExpandedDecapsulationKey<P>) -> Self {
         let (dk_pke, ek_pke, _h, z) = P::split_dk(enc);
+        let z = TemporaryZ::new(z);
         let dk_pke = MaybeBox::new(DecryptionKey::from_bytes(dk_pke));
         let ek_pke = EncryptionKey::from_generated_bytes(ek_pke);
         let ek = EncapsulationKey::from_encryption_key(ek_pke);
@@ -94,7 +156,7 @@ where
             dk_pke,
             ek,
             d: None,
-            z: MaybeBox::new(z.clone()),
+            z: z.boxed_copy(),
         }
     }
 
@@ -107,6 +169,7 @@ where
         enc: &ExpandedDecapsulationKey<P>,
     ) -> (Self, EncapsulationKey<P>) {
         let (dk_pke, ek_pke, h, z) = P::split_dk(enc);
+        let z = TemporaryZ::new(z);
         let dk_pke = MaybeBox::new(DecryptionKey::from_bytes(dk_pke));
         let ek_pke = EncryptionKey::from_generated_bytes(ek_pke);
         let ek = EncapsulationKey::from_generated_parts(ek_pke, h);
@@ -116,7 +179,7 @@ where
                 dk_pke,
                 ek,
                 d: None,
-                z: MaybeBox::new(z.clone()),
+                z: z.boxed_copy(),
             },
             public,
         )
@@ -178,7 +241,11 @@ where
     P: KemParams,
 {
     fn eq(&self, other: &Self) -> bool {
-        self.dk_pke.ct_eq(&other.dk_pke).into() && self.ek.eq(&other.ek) && self.z.eq(&other.z)
+        // The encapsulation key is public metadata and may use ordinary equality.
+        // Compare both secret components as Choices before converting the result to bool:
+        // short-circuiting between secret fields would leak which component differs.
+        self.ek == other.ek
+            && bool::from(self.dk_pke.ct_eq(&other.dk_pke).and(self.z.ct_eq(&other.z)))
     }
 }
 
@@ -213,11 +280,21 @@ where
     P: Kem<EncapsulationKey = EncapsulationKey<P>, SharedKeySize = U32> + KemParams,
 {
     fn decapsulate(&self, encapsulated_key: &Ciphertext<P>) -> SharedKey {
-        let mp = self.dk_pke.decrypt(encapsulated_key);
-        let (Kp, rp) = G(&[&mp, &self.ek.h()]);
-        let Kbar = J(&[self.z.as_slice(), encapsulated_key.as_ref()]);
+        // Every intermediate here is secret (`mp` is the decrypted message,
+        // `Kp`/`Kbar` are the two candidate shared secrets, `rp` is the
+        // re-encryption randomness). Wipe each local copy once consumed;
+        // only the selected shared key leaves (#83, M5). Wiping is
+        // unconditional, so it does not branch on the validity check.
+        let mut mp = self.dk_pke.decrypt(encapsulated_key);
+        let (mut Kp, mut rp) = G(&[&mp, &self.ek.h()]);
+        let mut Kbar = J(&[self.z.as_slice(), encapsulated_key.as_ref()]);
         let cp = self.ek.ek_pke().encrypt(&mp, &rp);
-        Kbar.ct_select(&Kp, cp.ct_eq(encapsulated_key))
+        wipe(&mut mp);
+        wipe(&mut rp);
+        let selected = Kbar.ct_select(&Kp, cp.ct_eq(encapsulated_key));
+        wipe(&mut Kp);
+        wipe(&mut Kbar);
+        selected
     }
 }
 
@@ -320,5 +397,100 @@ where
         let dk_pke = self.dk_pke.to_bytes();
         let ek = self.ek.to_bytes();
         P::concat_dk(dk_pke, ek, self.ek.h(), *self.z)
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction_test {
+    extern crate alloc;
+
+    use super::*;
+    use crate::{MlKem512, MlKem768, MlKem1024};
+    use alloc::format;
+
+    /// Canary seed: `d = [0xA5; 32]`, `z = [0x5A; 32]`. If derived `Debug` ever
+    /// returns, the output contains the decimal byte sequences `165`/`90` and the
+    /// field names, and these tests fail.
+    fn canary_seed() -> Seed {
+        let mut seed = [0u8; 64];
+        seed[..32].fill(0xA5);
+        seed[32..].fill(0x5A);
+        seed.into()
+    }
+
+    fn assert_redacted<P>()
+    where
+        P: KemParams,
+    {
+        let dk = DecapsulationKey::<P>::from_seed(canary_seed());
+
+        // Direct formatting, both `{:?}` and `{:#?}`.
+        assert_eq!(format!("{dk:?}"), "DecapsulationKey { .. }");
+        assert_eq!(format!("{dk:#?}"), "DecapsulationKey { .. }");
+
+        // Nested in a tuple and in a wrapper type deriving `Debug` (the shape a
+        // log line or error type would take).
+        #[derive(Debug)]
+        struct Wrapper<P: KemParams>(DecapsulationKey<P>);
+        let wrapper = Wrapper(dk.clone());
+        let nested = format!("{:?}", (&wrapper,));
+        assert_eq!(nested, "(Wrapper(DecapsulationKey { .. }),)");
+        // Read the field directly as well: the nested value itself stays redacted.
+        assert_eq!(format!("{:?}", wrapper.0), "DecapsulationKey { .. }");
+
+        // Log/error-style message embedding the key.
+        let message = format!("decapsulation failed for key {dk:?}");
+        assert_eq!(
+            message,
+            "decapsulation failed for key DecapsulationKey { .. }"
+        );
+
+        // Belt and braces: no canary bytes or internal field names anywhere.
+        for output in [&nested, &message] {
+            for forbidden in ["165", "90", "Array", "MaybeBox", "dk_pke", "s_hat"] {
+                assert!(
+                    !output.contains(forbidden),
+                    "Debug output leaked {forbidden}: {output}"
+                );
+            }
+        }
+
+        // Expanded form (`d` is `None`; `z` and `s_hat` must still not print).
+        #[allow(deprecated)]
+        let expanded = dk.to_expanded_bytes();
+        let dk_expanded = DecapsulationKey::<P>::from_generated_expanded_bytes(&expanded);
+        assert_eq!(format!("{dk_expanded:?}"), "DecapsulationKey { .. }");
+        assert_eq!(format!("{dk_expanded:#?}"), "DecapsulationKey { .. }");
+
+        // The public encapsulation key is public material and keeps its
+        // informative `Debug` output.
+        let ek_debug = format!("{:?}", dk.encapsulation_key());
+        assert!(ek_debug.contains("EncapsulationKey"));
+        assert_ne!(ek_debug, "EncapsulationKey { .. }");
+    }
+
+    #[test]
+    fn debug_output_is_redacted() {
+        assert_redacted::<MlKem512>();
+        assert_redacted::<MlKem768>();
+        assert_redacted::<MlKem1024>();
+    }
+
+    // Canary (#83, M5): the temporary owned `z` copy used while building a
+    // key from expanded bytes is wiped explicitly (and on drop, including
+    // early returns), while the persistent copy stored in the key stays
+    // intact. Drop itself cannot be observed without reading freed memory,
+    // so the explicit wipe that `Drop` delegates to is asserted directly.
+    #[cfg(feature = "zeroize")]
+    #[test]
+    fn temporary_z_wipe_leaves_persistent_copy_intact() {
+        let canary: B32 = [0x5A; 32].into();
+        let mut temporary = TemporaryZ::new(&canary);
+        let persistent = temporary.boxed_copy();
+        assert_eq!(*persistent, canary);
+
+        temporary.wipe_now();
+        assert!(temporary.0.iter().all(|byte| *byte == 0));
+        assert_eq!(*persistent, canary);
     }
 }

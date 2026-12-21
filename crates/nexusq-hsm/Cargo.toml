@@ -4,15 +4,19 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/nexusq-hsm"
+keywords = ["post-quantum", "hsm", "pkcs11", "ml-dsa", "pki"]
+categories = ["cryptography"]
 authors.workspace = true
 repository.workspace = true
-description = "PKCS#11 ML-DSA-65 HSM signing and M-of-N CA key ceremonies for NexusQ"
+description = "PKCS#11 AES-GCM and ML-DSA-65 HSM operations and M-of-N CA key ceremonies for NexusQ"
 readme = "README.md"
 
 [dependencies]
 cryptoki = "0.12.1"
 nexusq-ml-dsa = { workspace = true }
-nexusq-x509 = { path = "../nexusq-x509", version = "4.1.2" }
+nexusq-x509 = { path = "../nexusq-x509", version = "4.2.0" }
 ed25519-dalek = { workspace = true }
 getrandom = { workspace = true }
 zeroize = { workspace = true }
@@ -24,7 +28,7 @@ signature = "3"
 [dev-dependencies]
 rand_core = { workspace = true }
 tokio = { workspace = true }
-nexusq-enrollment = { path = "../nexusq-enrollment", version = "4.1.2" }
+nexusq-enrollment = { path = "../nexusq-enrollment", version = "4.2.0" }
 x509-cert = "0.3.0"
 der = "0.8.2"
 

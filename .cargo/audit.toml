@@ -1,3 +1,14 @@
-# Documented exception: see docs/adr/0005-rustsec-2023-0071-rsa-advisory.md.
 [advisories]
-ignore = ["RUSTSEC-2023-0071"]
+ignore = []
+informational_warnings = ["unmaintained"]
+severity_threshold = "low"
+
+[database]
+url = "https://github.com/RustSec/advisory-db.git"
+fetch = true
+stale = false
+
+[output]
+format = "terminal"
+quiet = false
+show_tree = true

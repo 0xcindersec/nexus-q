@@ -2,6 +2,7 @@ use crate::{
     B32,
     crypto::{PRF, PrfOutput, XOF},
     param::CbdSamplingSize,
+    wipe,
 };
 use array::{
     Array, ArraySize,
@@ -220,8 +221,12 @@ pub(crate) fn sample_poly_cbd<Eta>(B: &PrfOutput<Eta>) -> Polynomial
 where
     Eta: CbdSamplingSize,
 {
-    let vals: Polynomial = Encode::<Eta::SampleSize>::decode(B);
-    Polynomial::new(vals.0.iter().map(|val| Eta::ONES[val.0 as usize]).collect())
+    // The decoded values are the secret/error coefficients before the
+    // centered-binomial mapping; wipe the intermediate copy (#83, M5).
+    let mut vals: Polynomial = Encode::<Eta::SampleSize>::decode(B);
+    let sampled = Polynomial::new(vals.0.iter().map(|val| Eta::ONES[val.0 as usize]).collect());
+    wipe(&mut vals);
+    sampled
 }
 
 pub(crate) fn sample_poly_vec_cbd<Eta, K>(sigma: &B32, start_n: u8) -> Vector<K>
@@ -231,8 +236,12 @@ where
 {
     Vector::new(Array::from_fn(|i| {
         let N = start_n + <u8 as Truncate<usize>>::truncate(i);
-        let prf_output = PRF::<Eta>(sigma, N);
-        sample_poly_cbd::<Eta>(&prf_output)
+        // PRF output under the secret seed directly encodes the sampled
+        // secret/error polynomial; wipe it after sampling (#83, M5).
+        let mut prf_output = PRF::<Eta>(sigma, N);
+        let sampled = sample_poly_cbd::<Eta>(&prf_output);
+        wipe(&mut prf_output);
+        sampled
     }))
 }
 

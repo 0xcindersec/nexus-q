@@ -15,6 +15,7 @@ pub mod credential;
 pub mod data;
 pub mod diagnostics;
 pub mod identity;
+pub mod inventory;
 pub mod key;
 pub mod sign;
 pub mod vault;

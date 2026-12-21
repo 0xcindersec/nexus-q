@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/nexusq-ha"
+keywords = ["pki", "high-availability", "journal", "fencing", "multi-tenant"]
+categories = ["cryptography"]
 repository.workspace = true
 description = "Tenant isolation, durable journal and HA fencing primitives for NexusQ PKI services"
 

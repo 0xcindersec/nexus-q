@@ -1,10 +1,85 @@
 # Changelog
 
-## Unreleased
+## v4.2.0 — Hybrid TLS and classical-crypto inventory (2026-12-11)
 
-- Add `crypto::kem::hybrid::try_generate()` so X-Wing key generation reports OS CSPRNG failures as `KemError::Randomness` instead of forcing callers to handle a panic.
-- Keep the infallible `hybrid::generate()` as a documented compatibility wrapper, and migrate vault key-material creation to the fallible API so RNG failures propagate through `VaultError`.
-- Add regression coverage for injected randomness failures and successful hybrid key generation. Cryptographic parameters, key serialization, and the X-Wing construction are unchanged.
+Status: published GitHub release from annotated tag `v4.2.0` at commit
+`84006bda4e86dce207863e0536aa37763c4333db`. This section describes the
+changes accumulated since v4.1.2. crates.io publication of the 4.2.0
+crates is a separate subsequent step. No production-readiness claim, no
+FIPS validation, external audit pending.
+
+### Added
+
+- Native hybrid TLS 1.3 termination in `nexusq-server` (X25519MLKEM768,
+  group 0x11ec), opt-in via `NEXUSQ_TLS_CERT_FILE`/`NEXUSQ_TLS_KEY_FILE`,
+  TLS 1.3 only, with interop verification documented in
+  `docs/testing/tls-interop-2026-12-10.md` (8/8 criteria, including an
+  external packet capture).
+- Classical-cryptography inventory and discovery: new `nexusq-inventory`
+  crate and `nexusq inventory` CLI command. Disk scan of explicitly
+  supplied paths and observational probing of explicitly supplied TLS
+  endpoints, classified classical / hybrid / post-quantum / unknown with
+  migration priorities, human report or versioned JSON, `--redact` for
+  sharing. Private keys are classified by outer-structure metadata only,
+  with bounded incremental decoding that never decodes the private
+  component. See `docs/INVENTORY.md`. First crates.io publication of
+  `nexusq-inventory` is planned with this release; `nexusq-x509` joins the
+  routine publication list.
+- Standalone AWS XKS v1 proxy (`nexusq-xks-proxy`, source-only) and a
+  WebAssembly crypto proof of concept (`nexusq-wasm`, source-only).
+- Versioned HMAC key rotation for the audit log; audit segment format v3
+  with legacy v2 segments still readable.
+- Cancellable vault operation controls in `nexusq-core`.
+- `crypto::kem::hybrid::try_generate()` so X-Wing key generation reports OS
+  CSPRNG failures as `KemError::Randomness` instead of forcing callers to
+  handle a panic. The infallible `hybrid::generate()` remains as a
+  documented compatibility wrapper; vault key-material creation migrated to
+  the fallible API. Cryptographic parameters, key serialization, and the
+  X-Wing construction are unchanged.
+
+### Changed
+
+- Rust is the sole actively maintained and routinely published ecosystem.
+  Python, Go, Java, Kotlin, PHP, Ruby, TypeScript/Node.js, .NET, Swift and
+  Dart bindings are in Maintenance Mode and are not published with this
+  release; their existing registry versions remain available. The former
+  multi-registry `publicar.sh` script is retired.
+- Vault and backup KDF parameters are bounded and honored fail-closed:
+  artifacts declaring parameters outside the accepted bounds are rejected
+  rather than processed.
+- `nexusq-native-backend` remains independently versioned at 0.1.0 and is
+  not republished with this release; it stays experimental and opt-in.
+
+### Security
+
+- Constant-time comparison hardening, including ML-KEM decapsulation-key
+  equality without short-circuiting between secret components.
+- Plaintext file buffers zeroized after vault encryption; fail-closed
+  behavior on invalid system clock in vault and HSM ceremony paths;
+  traversal rejection in secure storage keys; revoked certificates cannot
+  be restored via OCSP state; untrusted record counts bounded.
+- Robustness fixes across ACME, HA, admin, storage, TSA and backup paths
+  (torn-write recovery, journal/snapshot exclusivity, atomic file
+  replacement on Windows, order/challenge state preservation).
+- Supply-chain gates: strict cargo-audit and cargo-deny on every pull
+  request, vulnerable/yanked dependency updates, scheduled continuous
+  fuzzing, Miri coverage for the C ABI, Dylint crypto lints, cargo-vet and
+  geiger inventory, implementation-linked STRIDE assessment.
+
+### Compatibility
+
+- No public API removals in the published Rust crates; no features removed;
+  MSRV remains Rust 1.88 (edition 2024). The C ABI surface is unchanged;
+  owned/borrowed string pointer contracts are now documented explicitly.
+- Audit log downgrade is not supported: segments written in format v3 by
+  v4.2.0 cannot be read by v4.1.2. Legacy v2 segments remain readable by
+  v4.2.0.
+- SEC1 EC private keys report as "ECDSA (curve not declared)" in the
+  inventory: the SEC1 curve parameter sits after the private component
+  and is not read under the no-private-material guarantee. PKCS#8 EC keys
+  still report their curve.
+- Registry availability is not proof of build provenance, feature parity,
+  independent audit, certification or production readiness.
 
 ## v4.1.2 — Audit-Ready Release
 

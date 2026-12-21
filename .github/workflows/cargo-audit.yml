@@ -1,0 +1,71 @@
+name: NEXUS-Q Cargo Audit
+
+on:
+  # Always publish the required status check for every PR targeting main.
+  # The main-branch ruleset requires this context even when a PR changes no
+  # Rust manifests or lockfiles, so path-filtering pull_request would leave
+  # the required check permanently pending and block otherwise valid merges.
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/nexusq-native-backend/Cargo.toml'
+      - 'crates/nexusq-native-backend/Cargo.lock'
+      - 'arena/runners/nexusq-native/Cargo.toml'
+      - 'arena/runners/nexusq-native/Cargo.lock'
+      - '.cargo/**'
+      - '.github/fixtures/cargo-audit/**'
+      - '.github/scripts/check-cargo-audit-exceptions.py'
+      - '.github/workflows/cargo-audit.yml'
+  schedule:
+    - cron: '20 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexusq-cargo-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: cargo-audit (all lockfiles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.88.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate time-limited advisory exceptions
+        run: python3 .github/scripts/check-cargo-audit-exceptions.py
+      - name: Install pinned cargo-audit
+        run: cargo install --locked cargo-audit --version 0.23.0
+      - name: Audit root workspace lockfile
+        run: cargo audit --file Cargo.lock
+      - name: Audit native backend lockfile
+        run: cargo audit --no-fetch --file crates/nexusq-native-backend/Cargo.lock
+      - name: Audit native runner lockfile
+        run: cargo audit --no-fetch --file arena/runners/nexusq-native/Cargo.lock
+      - name: Verify cargo-audit rejects a known vulnerable dependency
+        shell: bash
+        run: |
+          set +e
+          output="$(cargo audit --no-fetch --file .github/fixtures/cargo-audit/vulnerable.lock 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "Expected cargo-audit to reject the vulnerable fixture, but it succeeded."
+            exit 1
+          fi
+          if ! grep -q 'RUSTSEC-2020-0071' <<< "$output"; then
+            echo "cargo-audit failed, but did not report the expected RustSec advisory."
+            exit 1
+          fi
+          echo "Controlled vulnerability correctly rejected (RUSTSEC-2020-0071)."

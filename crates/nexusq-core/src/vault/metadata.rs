@@ -59,7 +59,7 @@ impl Origin {
 ///
 /// The key material lives separately, wrapped under the vault's KEK.
 /// This struct is the "public face" of a key inside the vault.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyMetadata {
     /// Unique identifier. Never changes for the lifetime of the key.
     pub key_id: KeyId,
@@ -115,6 +115,30 @@ pub struct KeyMetadata {
     ///
     /// Opaque to the core; interpreted in Fase 7 and later.
     pub attestation: Option<Vec<u8>>,
+}
+
+/// Manual `Debug`: metadata fields are shown, but opaque attestation
+/// evidence is reported by length only so no byte material reaches logs
+/// through a nested `KeyRecord`/`VaultBody`/`Session` debug print.
+impl std::fmt::Debug for KeyMetadata {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KeyMetadata")
+            .field("key_id", &self.key_id)
+            .field("algorithm", &self.algorithm)
+            .field("purpose", &self.purpose)
+            .field("created_at", &self.created_at)
+            .field("created_by", &self.created_by)
+            .field("created_from", &self.created_from)
+            .field("status", &self.status)
+            .field("version", &self.version)
+            .field("owner", &self.owner)
+            .field("rotation_due", &self.rotation_due)
+            .field("expires_at", &self.expires_at)
+            .field("parent_key_id", &self.parent_key_id)
+            .field("hardware_backed", &self.hardware_backed)
+            .field("attestation", &self.attestation.as_ref().map(|b| b.len()))
+            .finish()
+    }
 }
 
 impl KeyMetadata {

@@ -4,14 +4,16 @@ description = """
 NEXUS-Q fork of the pure Rust ML-DSA (FIPS 204, formerly CRYSTALS-Dilithium)
 implementation from RustCrypto, with optional NEXUS-Q kernel integration
 """
-version = "4.1.2"
+version.workspace = true
 edition = "2024"
 rust-version = "1.85"
-license = "Apache-2.0 OR MIT"
+license.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/nexusq-ml-dsa"
 readme = "README.md"
 repository = "https://github.com/lecodev-26/nexus-q"
-categories = ["cryptography"]
-keywords = ["crypto", "signature"]
+categories = ["cryptography", "no-std"]
+keywords = ["post-quantum", "ml-dsa", "dilithium", "signature", "lattice"]
 # Exclude these large files in published crate:
 exclude = [
     "tests/key-gen.json",
@@ -21,13 +23,14 @@ exclude = [
     "tests/sig-gen.rs",
     "tests/sig-ver.json",
     "tests/sig-ver.rs",
+    "tests/acvp",
 ]
 
 [lib]
 name = "ml_dsa"
 
 [features]
-default = ["alloc", "getrandom", "pkcs8"]
+default = ["alloc", "getrandom", "pkcs8", "zeroize"]
 alloc = ["hybrid-array/alloc", "module-lattice/alloc", "pkcs8?/alloc", "signature/alloc"]
 
 getrandom = ["common/getrandom", "rand_core"]
@@ -44,7 +47,7 @@ hybrid-array = { version = "0.4", features = ["extra-sizes"] }
 module-lattice = { version = "0.2.3", features = ["ctutils"] }
 shake = { version = "0.1", default-features = false }
 signature = { version = "3", default-features = false, features = ["digest"] }
-nexusq-kernels = { version = "4.1.2", optional = true }
+nexusq-kernels = { version = "4.2.0", optional = true }
 
 # optional dependencies
 const-oid = { version = "0.10", features = ["db"], optional = true }
@@ -60,6 +63,7 @@ pkcs8 = { version = "0.11", features = ["pem"] }
 proptest = "1"
 serde = { version = "1.0.215", features = ["derive"] }
 serde_json = "1.0.132"
+zeroize = "1.8.1"
 
 [[bench]]
 name = "ml_dsa"

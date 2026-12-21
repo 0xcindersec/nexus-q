@@ -22,7 +22,7 @@ import (
 func main() {
 	fmt.Println("nexusq version:", nexusq.Version())
 	provider := nexusq.CryptoBackendInfo()
-	if provider.Name == "" || provider.NativeAvailable != (provider.Name == "native-experimental") || provider.Experimental != provider.NativeAvailable {
+	if provider.Name == "" || provider.NativeAvailable != (provider.Name == "native") || provider.Experimental {
 		fmt.Fprintln(os.Stderr, "invalid backend metadata:", provider)
 		os.Exit(1)
 	}

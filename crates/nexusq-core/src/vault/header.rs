@@ -26,15 +26,21 @@
 //! verifier, and any wrong KEK yields a different one with overwhelming
 //! probability.
 
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
+use subtle::ConstantTimeEq as _;
 
 use crate::crypto::kdf::{KdfError, hkdf_sha256};
 
 /// File magic for the vault format.
 pub const MAGIC: [u8; 4] = *b"NQV1";
 
-/// Current file format version.
-pub const FORMAT_VERSION: u8 = 1;
+/// Current file format version written for new/migrated vaults.
+pub const FORMAT_VERSION: u8 = 2;
+
+/// Oldest supported vault format version (implicit AES-256-GCM).
+pub const MIN_FORMAT_VERSION: u8 = 1;
 
 /// Length in bytes of the Argon2id salt.
 pub const SALT_LEN: usize = 32;
@@ -61,6 +67,62 @@ impl KdfAlgorithm {
             Self::Argon2id => "argon2id",
         }
     }
+}
+
+/// Cipher protecting the vault body and wrapped key material.
+///
+/// Independent from [`super::Algorithm`], which describes stored keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum VaultCipher {
+    /// AES-256-GCM (default).
+    #[default]
+    #[serde(rename = "aes256gcm")]
+    Aes256Gcm,
+    /// ChaCha20-Poly1305.
+    #[serde(rename = "chacha20poly1305")]
+    ChaCha20Poly1305,
+}
+
+impl VaultCipher {
+    /// Canonical lowercase identifier.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Aes256Gcm => "aes256gcm",
+            Self::ChaCha20Poly1305 => "chacha20poly1305",
+        }
+    }
+    /// Converts to the crypto AEAD algorithm.
+    #[must_use]
+    pub const fn to_aead(self) -> crate::crypto::aead::Algorithm {
+        match self {
+            Self::Aes256Gcm => crate::crypto::aead::Algorithm::Aes256Gcm,
+            Self::ChaCha20Poly1305 => crate::crypto::aead::Algorithm::ChaCha20Poly1305,
+        }
+    }
+}
+impl std::fmt::Display for VaultCipher {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl FromStr for VaultCipher {
+    type Err = VaultCipherError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "aes256gcm" => Ok(Self::Aes256Gcm),
+            "chacha20poly1305" => Ok(Self::ChaCha20Poly1305),
+            _ => Err(VaultCipherError::Unknown(s.to_string())),
+        }
+    }
+}
+/// Errors parsing [`VaultCipher`].
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum VaultCipherError {
+    /// Unknown cipher identifier.
+    #[error("unknown vault cipher: {0}")]
+    Unknown(String),
 }
 
 /// Parameters for the Key Derivation Function.
@@ -96,6 +158,18 @@ impl KdfParams {
             output_len: crate::crypto::kdf::DERIVED_KEY_LEN as u32,
         }
     }
+
+    /// Returns whether these parameters describe a supported, bounded KDF.
+    #[must_use]
+    pub fn is_supported(&self) -> bool {
+        matches!(self.algorithm, KdfAlgorithm::Argon2id)
+            && self.output_len == crate::crypto::kdf::DERIVED_KEY_LEN as u32
+            && crate::crypto::kdf::argon2id_params_supported(
+                self.memory_kib,
+                self.iterations,
+                self.parallelism,
+            )
+    }
 }
 
 /// The vault file header.
@@ -108,10 +182,14 @@ pub struct VaultHeader {
     /// File magic: always [`MAGIC`].
     pub magic: [u8; 4],
 
-    /// File format version: always [`FORMAT_VERSION`] for v1.
+    /// File format version: 1 (implicit AES) or 2 (explicit cipher).
     pub version: u8,
 
-    /// Reserved flags. Must be zero in v1.
+    /// Vault cipher. Absent in v1 (AES-256-GCM); required in v2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cipher: Option<VaultCipher>,
+
+    /// Reserved flags. Must be zero.
     pub flags: u16,
 
     /// Key derivation parameters.
@@ -132,6 +210,16 @@ impl VaultHeader {
     /// Returns [`HeaderError`] if the salt has the wrong length or if
     /// the verifier cannot be computed.
     pub fn new(kdf: KdfParams, salt: Vec<u8>, kek: &[u8]) -> Result<Self, HeaderError> {
+        Self::new_with_cipher(kdf, salt, kek, VaultCipher::default())
+    }
+
+    /// Creates a v2 header with an explicit vault cipher.
+    pub fn new_with_cipher(
+        kdf: KdfParams,
+        salt: Vec<u8>,
+        kek: &[u8],
+        cipher: VaultCipher,
+    ) -> Result<Self, HeaderError> {
         if salt.len() != SALT_LEN {
             return Err(HeaderError::InvalidSaltLength);
         }
@@ -141,6 +229,7 @@ impl VaultHeader {
         Ok(Self {
             magic: MAGIC,
             version: FORMAT_VERSION,
+            cipher: Some(cipher),
             flags: 0,
             kdf,
             salt,
@@ -152,7 +241,20 @@ impl VaultHeader {
     /// build supports.
     #[must_use]
     pub fn is_supported(&self) -> bool {
-        self.magic == MAGIC && self.version == FORMAT_VERSION && self.flags == 0
+        self.magic == MAGIC
+            && self.flags == 0
+            && self.kdf.is_supported()
+            && match self.version {
+                1 => matches!(self.cipher, None | Some(VaultCipher::Aes256Gcm)),
+                2 => self.cipher.is_some(),
+                _ => false,
+            }
+    }
+
+    /// Effective cipher; v1 absence means AES-256-GCM.
+    #[must_use]
+    pub fn cipher(&self) -> VaultCipher {
+        self.cipher.unwrap_or_default()
     }
 
     /// Checks that `kek` produces the same verifier stored in the header.
@@ -163,7 +265,7 @@ impl VaultHeader {
     /// does not match, and [`HeaderError::Kdf`] if the derivation fails.
     pub fn verify_kek(&self, kek: &[u8]) -> Result<(), HeaderError> {
         let computed = compute_kek_verifier(kek)?;
-        if computed == self.kek_verifier {
+        if bool::from(computed.ct_eq(&self.kek_verifier)) {
             Ok(())
         } else {
             Err(HeaderError::WrongPassword)
@@ -205,6 +307,32 @@ mod tests {
 
     fn sample_header() -> VaultHeader {
         VaultHeader::new(KdfParams::v1_default(), vec![0u8; SALT_LEN], &sample_kek()).unwrap()
+    }
+
+    #[test]
+    fn kdf_params_accept_v1_and_bounded_custom_costs() {
+        let defaults = KdfParams::v1_default();
+        assert!(defaults.is_supported());
+        let custom = KdfParams {
+            iterations: defaults.iterations + 1,
+            ..defaults
+        };
+        assert!(custom.is_supported());
+    }
+
+    #[test]
+    fn kdf_params_reject_wrong_output_length_and_excessive_costs() {
+        let defaults = KdfParams::v1_default();
+        let wrong_output = KdfParams {
+            output_len: 16,
+            ..defaults
+        };
+        assert!(!wrong_output.is_supported());
+        let excessive_memory = KdfParams {
+            memory_kib: crate::crypto::kdf::ARGON2_MAX_MEMORY_KIB + 1,
+            ..defaults
+        };
+        assert!(!excessive_memory.is_supported());
     }
 
     #[test]
@@ -259,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn is_supported_true_for_v1_header() {
+    fn is_supported_true_for_current_header() {
         assert!(sample_header().is_supported());
     }
 
@@ -297,5 +425,22 @@ mod tests {
     #[test]
     fn kdf_algorithm_strings_are_stable() {
         assert_eq!(KdfAlgorithm::Argon2id.as_str(), "argon2id");
+    }
+    #[test]
+    fn v1_header_without_cipher_means_aes_and_v2_requires_explicit_cipher() {
+        let mut h = sample_header();
+        assert_eq!(h.version, 2);
+        assert_eq!(h.cipher(), VaultCipher::Aes256Gcm);
+        h.version = 1;
+        h.cipher = None;
+        assert!(h.is_supported());
+        assert_eq!(h.cipher(), VaultCipher::Aes256Gcm);
+        h.cipher = Some(VaultCipher::ChaCha20Poly1305);
+        assert!(!h.is_supported());
+        h.version = 2;
+        h.cipher = None;
+        assert!(!h.is_supported());
+        h.cipher = Some(VaultCipher::ChaCha20Poly1305);
+        assert!(h.is_supported());
     }
 }

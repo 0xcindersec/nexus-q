@@ -92,7 +92,7 @@ String _resolveLibrary() {
       File('${cache.path}${Platform.pathSeparator}checksums.download');
   final binaryTemp = File('${library.path}.download');
   try {
-    _curl('$base/NATIVE-RUNTIME-SHA256SUMS', sumsTemp.path);
+    _curl('${base}NATIVE-RUNTIME-SHA256SUMS', sumsTemp.path);
     final line = sumsTemp
         .readAsLinesSync()
         .where((line) => line.trim().endsWith('  $asset'))
@@ -172,7 +172,7 @@ Map<String, Object> backendInfo() {
   return {
     'name': name,
     'experimental': _backendExperimental() != 0,
-    'nativeAvailable': name == 'native-experimental'
+    'nativeAvailable': name == 'native'
   };
 }
 

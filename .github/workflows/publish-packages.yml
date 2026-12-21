@@ -1,0 +1,75 @@
+name: Publish Rust crates
+
+on:
+  workflow_dispatch:
+    inputs:
+      registry:
+        description: Registry group to publish from the selected release tag
+        required: true
+        type: choice
+        options: [crates]
+        default: crates
+      confirm_publish:
+        description: Confirm irreversible package publication
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  release-gate:
+    if: inputs.confirm_publish == true
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Verify annotated release tag and published GitHub release identity
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          test -n "$version"
+          test "$GITHUB_REF" = "refs/tags/v$version"
+          test "$(git cat-file -t "refs/tags/v$version")" = tag
+          tag_commit="$(git rev-parse "refs/tags/v$version^{}")"
+          test "$tag_commit" = "$GITHUB_SHA"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern release-manifest.json --dir "$tmp"
+          python3 - "$tmp/release-manifest.json" "$version" "$GITHUB_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+          data = json.loads(Path(sys.argv[1]).read_text())
+          assert data.get("version") == sys.argv[2], data
+          assert data.get("commit") == sys.argv[3], data
+          print("Release manifest matches selected annotated tag and commit")
+          PY
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  publish-crates:
+    needs: release-gate
+    if: needs.release-gate.result == 'success' && inputs.registry == 'crates'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: dtolnay/rust-toolchain@1.88.0
+      - name: Validate MSRV compiler explicitly
+        run: |
+          rustc -Vv
+          rustc --version | grep -E '^rustc 1\.88\.0 \('
+          python3 .github/scripts/check-rust-toolchain-policy.py
+      - name: Publish crates in dependency order (skip existing versions)
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
+        run: python3 .github/scripts/publish_crates.py

@@ -54,7 +54,15 @@ Thumbs.db
 
 # Local release packaging output
 dist/
+
+# Fuzz soak results (CI workspace/dry-run output only; uploaded as CI artifacts)
+fuzz-results/
 .github/scripts/__pycache__/
+
+# Local fuzzing output — corpus and crash artifacts must never be committed
+# (see fuzz/README.md and CONTRIBUTING.md section 3)
+fuzz/corpus/
+fuzz/artifacts/
 
 # Node (TypeScript SDK)
 node_modules/

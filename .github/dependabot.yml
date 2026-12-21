@@ -1,0 +1,51 @@
+version: 2
+updates:
+  # Compiler policy: dtolnay/rust-toolchain tags select a Rust
+  # toolchain, they are not a normal action version. Ignoring it
+  # prevents false bumps such as 1.88.0 -> a non-existent toolchain.
+  # Manual quarterly / pre-release review is documented in
+  # docs/TOOLCHAIN_POLICY.md; security visibility is kept through
+  # Dependabot alerts, cargo-audit/deny, Trivy and that review.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Temporary limit during the one-by-one major-update split
+    # replacing grouped PR #282; revisit after that sequence.
+    open-pull-requests-limit: 1
+    labels:
+      - "dependencies"
+      - "ci"
+    ignore:
+      - dependency-name: "dtolnay/rust-toolchain"
+      # Historical v4.2.0 workflow must remain intact; do not
+      # propose attest-build-provenance updates for it.
+      - dependency-name: "actions/attest-build-provenance"
+    groups:
+      # Group only minor/patch updates. Major updates stay as
+      # individual PRs, one action family at a time.
+      official-actions:
+        patterns:
+          - "actions/*"
+          - "docker/*"
+        exclude-patterns:
+          - "actions/attest-build-provenance"
+        update-types:
+          - "minor"
+          - "patch"
+  # Docker builder compiler updates are deliberate policy changes.
+  # Allow only patch/digest visibility within the approved line;
+  # minor/major Rust jumps must go through the toolchain review.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "docker"
+    ignore:
+      - dependency-name: "rust"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"

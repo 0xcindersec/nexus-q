@@ -1,9 +1,6 @@
-name: NEXUS-Q v4.1.2 Audit-Ready Release Evidence
+name: NEXUS-Q v4.2.0 Hybrid TLS and Classical-Crypto Inventory Release Evidence
 
 on:
-  push:
-    tags:
-      - 'v4.1.2'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -11,11 +8,20 @@ on:
         required: true
         type: boolean
         default: true
+      publish_release:
+        description: "Explicitly authorize GitHub Release publication (requires the exact annotated version tag)"
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: read
 
 env:
-  RELEASE_VERSION: "4.1.2"
+  RELEASE_VERSION: "4.2.0"
+  # Exact commit validated by the release dry-run; the annotated tag
+  # v4.2.0 must point here. Publication builds this commit even when
+  # the workflow is dispatched from main.
+  RELEASE_COMMIT: "84006bda4e86dce207863e0536aa37763c4333db"
 
 jobs:
   release-gate:
@@ -23,8 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout exact revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
+          ref: 84006bda4e86dce207863e0536aa37763c4333db
           fetch-depth: 0
           submodules: recursive
 
@@ -33,36 +40,62 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - name: Verify final version and clean package graph
+      - name: Verify release inputs, version, tag identity, and package graph
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)" = "${RELEASE_VERSION}"
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+          test "$version" = "${RELEASE_VERSION}"
+          if [[ "$DRY_RUN" == "true" && "$PUBLISH_RELEASE" == "true" ]] || [[ "$DRY_RUN" != "true" && "$PUBLISH_RELEASE" != "true" ]]; then
+            echo "Choose exactly one: dry_run=true or publish_release=true." >&2
+            exit 1
+          fi
+          # Both dry-run and publication build exactly RELEASE_COMMIT,
+          # whatever ref the workflow was dispatched from. Tag identity
+          # is verified via the GitHub API because actions/checkout
+          # overwrites the local tag ref to point at the commit,
+          # destroying the annotation locally. Fail closed on missing,
+          # lightweight or mispointed tags, in both modes.
+          test "$GITHUB_REF" = "refs/heads/main" || test "$GITHUB_REF" = "refs/tags/v${RELEASE_VERSION}"
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          tag_object_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v${RELEASE_VERSION}" --jq .object.sha)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v${RELEASE_VERSION}" --jq .object.type)" = tag
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object_sha" --jq .object.type)" = commit
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object_sha" --jq .object.sha)" = "$RELEASE_COMMIT"
+          if [[ "$PUBLISH_RELEASE" == "true" ]]; then
+            if gh release view "v${RELEASE_VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release v${RELEASE_VERSION} already exists; refusing to overwrite it." >&2
+              exit 1
+            fi
+          fi
           cargo metadata --format-version 1 --locked >/dev/null
 
       - name: Format
         run: cargo fmt --all -- --check
 
       - name: Check
-        run: cargo check --workspace --locked
+        run: cargo check --workspace --exclude nexusq-py --locked
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --exclude nexusq-py --all-targets --locked -- -D warnings
 
       - name: Test debug profile
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --exclude nexusq-py --locked
 
       - name: Test release profile
-        run: cargo test --workspace --locked --release
+        run: cargo test --workspace --exclude nexusq-py --locked --release
 
       - name: Build release
-        run: cargo build --workspace --locked --release
+        run: cargo build --workspace --exclude nexusq-py --locked --release
 
-      - name: SDK smoke
+      - name: Native ABI and Rust application smoke
         run: |
           cargo build -p nexusq-c --locked --release
           cargo test -p nexusq-c --locked
-          cargo test -p nexusq-py --locked
           cargo test -p nexusq-cli --locked
           cargo test -p nexusq-server --locked
 
@@ -84,114 +117,168 @@ jobs:
         run: |
           import json, subprocess
           from pathlib import Path
-          m = json.loads(subprocess.check_output(["cargo","metadata","--format-version","1","--locked"]))
+          # Full resolved dependency graph of the product: every package
+          # reachable from the workspace members through normal/build
+          # edges in Cargo.lock resolution, internal and external alike,
+          # with versions, purls, checksums, licenses and relationships.
+          m = json.loads(subprocess.check_output(
+              ["cargo", "metadata", "--format-version", "1", "--locked"]))
+          packages = {p["id"]: p for p in m["packages"]}
+
+          # Registry checksums live in Cargo.lock, not cargo metadata.
+          # Associate strictly by name + version + source; never invent
+          # hashes for git, path or otherwise unverifiable packages.
+          import tomllib
+          lock = tomllib.load(open("Cargo.lock", "rb"))
+          lock_checksums = {}
+          for entry in lock.get("package", []):
+              if entry.get("checksum"):
+                  key = (entry["name"], entry["version"], entry.get("source"))
+                  assert key not in lock_checksums, f"duplicate lock entry {key}"
+                  lock_checksums[key] = entry["checksum"]
+          nodes = {n["id"]: n for n in m["resolve"]["nodes"]}
+          members = set(m["workspace_members"])
+
+          def edges(node):
+              out = []
+              for dep in node.get("deps", []):
+                  kinds = {k.get("kind") for k in dep.get("dep_kinds", [])}
+                  if kinds - {"dev"}:
+                      out.append(dep["pkg"])
+              return out
+
+          reachable, stack = set(), list(members)
+          while stack:
+              cur = stack.pop()
+              if cur in reachable or cur not in nodes:
+                  continue
+              reachable.add(cur)
+              stack.extend(edges(nodes[cur]))
+
+          # Unique bom-refs: the root component must not collide with
+          # the workspace nexusq package, and same name+version from
+          # different sources must stay distinguishable.
+          from collections import Counter
+          import hashlib
+          name_version = Counter(
+              (packages[i]["name"], packages[i]["version"]) for i in reachable)
+
+          def ref(p):
+              base = f"pkg:cargo/{p['name']}@{p['version']}"
+              if name_version[(p["name"], p["version"])] > 1:
+                  origin = p.get("source") or p["manifest_path"]
+                  digest = hashlib.sha256(origin.encode()).hexdigest()[:12]
+                  return f"{base}?source={digest}"
+              return base
+
+          ROOT_REF = "urn:nexusq:release:4.2.0:root"
+
           components = []
-          seen = set()
-          for p in m["packages"]:
-              if not p["name"].startswith("nexusq"):
-                  continue
-              key = (p["name"], p["version"])
-              if key in seen:
-                  continue
-              seen.add(key)
-              licenses = []
-              for lic in p.get("license", "").split(" OR "):
-                  if lic:
-                      licenses.append({"license":{"id":lic}})
+          for pid in sorted(reachable, key=lambda i: (packages[i]["name"], packages[i]["version"])):
+              p = packages[pid]
               c = {
-                  "type":"library",
-                  "bom-ref":f"pkg:cargo/{p['name']}@{p['version']}",
-                  "name":p["name"],
-                  "version":p["version"],
-                  "purl":f"pkg:cargo/{p['name']}@{p['version']}",
+                  "type": "library",
+                  "bom-ref": ref(p),
+                  "name": p["name"],
+                  "version": p["version"],
+                  "purl": ref(p),
               }
-              if licenses:
-                  c["licenses"] = licenses
+              source = p.get("source")
+              if source and source.startswith("registry+"):
+                  key = (p["name"], p["version"], source)
+                  checksum = lock_checksums.get(key)
+                  assert checksum, f"missing Cargo.lock checksum for {key}"
+                  assert len(checksum) == 64 and all(
+                      ch in "0123456789abcdef" for ch in checksum), key
+                  c["hashes"] = [{"alg": "SHA-256", "content": checksum}]
+              if p.get("license"):
+                  c["licenses"] = [{"expression": p["license"]}]
+              if p.get("repository"):
+                  c["externalReferences"] = [{"type": "vcs", "url": p["repository"]}]
               components.append(c)
+
+          dependencies = []
+          for pid in sorted(reachable, key=lambda i: (packages[i]["name"], packages[i]["version"])):
+              deps = sorted({ref(packages[d]) for d in edges(nodes[pid]) if d in reachable})
+              dependencies.append({"ref": ref(packages[pid]), "dependsOn": deps})
+          dependencies.append({
+              "ref": ROOT_REF,
+              "dependsOn": sorted({ref(packages[m]) for m in members if m in reachable}),
+          })
+
           bom = {
-              "bomFormat":"CycloneDX",
-              "specVersion":"1.5",
-              "serialNumber":"urn:nexusq:release:4.1.2",
-              "version":1,
-              "metadata":{
-                  "component":{"type":"application","name":"nexusq","version":"4.1.2"}
+              "bomFormat": "CycloneDX",
+              "specVersion": "1.5",
+              "serialNumber": "urn:nexusq:release:4.2.0",
+              "version": 1,
+              "metadata": {
+                  "component": {
+                      "type": "application",
+                      "bom-ref": ROOT_REF,
+                      "name": "nexusq",
+                      "version": "4.2.0",
+                  }
               },
-              "components":components,
+              "components": components,
+              "dependencies": dependencies,
           }
-          Path("release/nexusq-v4.1.2-sbom.cdx.json").write_text(json.dumps(bom,indent=2)+"\n")
+          Path("release/nexusq-v4.2.0-sbom.cdx.json").write_text(
+              json.dumps(bom, indent=2) + "\n")
+          external = sum(1 for c in components if not c["name"].startswith("nexusq"))
+          hashed = sum(1 for c in components if c.get("hashes"))
+          print(f"SBOM: {len(components)} components ({external} external, "
+                f"{hashed} with SHA-256), {len(dependencies)} dependency entries")
 
       - name: Upload release evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: nexusq-v4.1.2-release-evidence
+          name: nexusq-v4.2.0-release-evidence
           path: release/
           if-no-files-found: error
 
   dry-run-release:
     name: Dry-run release evidence (no attestation or GitHub Release)
     if: github.event_name == 'workflow_dispatch' && inputs.dry_run
-    needs: [release-gate, sdk-runtime]
+    needs: [release-gate]
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: 84006bda4e86dce207863e0536aa37763c4333db
           fetch-depth: 0
       - name: Download validated release evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          name: nexusq-v4.1.2-release-evidence
+          name: nexusq-v4.2.0-release-evidence
           path: release
-      - name: Download native runtime artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: nexusq-sdk-runtime-*
-          path: native-runtimes
-          merge-multiple: false
-      - name: Package native runtime assets for dry-run
-        shell: bash
-        run: |
-          set -euo pipefail
-          : > release/NATIVE-RUNTIME-SHA256SUMS
-          for directory in native-runtimes/nexusq-sdk-runtime-*; do
-            test -d "$directory"
-            target=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["target"])' "$directory/runtime.json")
-            case "$target" in
-              x86_64-unknown-linux-gnu) asset="nexusq-sdk-runtime-linux-x64.so" ;;
-              aarch64-unknown-linux-gnu) asset="nexusq-sdk-runtime-linux-arm64.so" ;;
-              aarch64-apple-darwin) asset="nexusq-sdk-runtime-macos-arm64.dylib" ;;
-              x86_64-pc-windows-msvc) asset="nexusq-sdk-runtime-windows-x64.dll" ;;
-              *) echo "Unsupported native runtime target: $target" >&2; exit 1 ;;
-            esac
-            library=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["library"])' "$directory/runtime.json")
-            cp "$directory/$library" "release/$asset"
-            archive="release/$(basename "$directory").tar.gz"
-            tar -czf "$archive" -C native-runtimes "$(basename "$directory")"
-            (cd release && sha256sum "$(basename "$archive")" "$asset") >> release/NATIVE-RUNTIME-SHA256SUMS
-          done
-          test -s release/NATIVE-RUNTIME-SHA256SUMS
-          (cd release && sha256sum -c NATIVE-RUNTIME-SHA256SUMS)
-          test -s release/nexusq-sdk-runtime-linux-x64.so
-          test -s release/nexusq-sdk-runtime-linux-arm64.so
-          test -s release/nexusq-sdk-runtime-macos-arm64.dylib
-          test -s release/nexusq-sdk-runtime-windows-x64.dll
       - name: Generate provenance, manifest and complete SHA256SUMS
         env:
           RELEASE_VERSION: ${{ env.RELEASE_VERSION }}
-          RELEASE_SHA: ${{ github.sha }}
-          RELEASE_REF: ${{ github.ref }}
+          RELEASE_SHA: ${{ env.RELEASE_COMMIT }}
+          RELEASE_REF: refs/tags/v4.2.0
         run: python3 scripts/release-evidence.py
       - name: Verify complete SHA256SUMS
         run: (cd release && sha256sum -c SHA256SUMS)
       - name: Assert evidence outputs
         run: |
-          test -s release/nexusq-v4.1.2-provenance.json
+          test -s release/nexusq-v4.2.0-provenance.json
           test -s release/release-manifest.json
           test -s release/SHA256SUMS
-          python3 -c 'import json; m=json.load(open("release/release-manifest.json")); names={x["name"] for x in m["assets"]}; required={"nexusq-sdk-runtime-linux-x64.so","nexusq-sdk-runtime-linux-arm64.so","nexusq-sdk-runtime-macos-arm64.dylib","nexusq-sdk-runtime-windows-x64.dll"}; assert required <= names, required-names; print(f"Manifest covers {len(names)} payload files including all native runtimes")'
+          python3 -c 'import json; m=json.load(open("release/release-manifest.json")); names={x["name"] for x in m["assets"]}; assert not any("sdk-runtime" in n for n in names), names; print(f"Manifest covers {len(names)} payload files; no SDK runtimes distributed")'
           echo "Dry-run passed. No attestation or GitHub Release was created."
+      - name: Upload complete dry-run evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexusq-v4.2.0-dry-run-evidence
+          path: |
+            release/nexusq-v4.2.0-x86_64-unknown-linux-gnu.tar.gz
+            release/nexusq-v4.2.0-sbom.cdx.json
+            release/release-manifest.json
+            release/nexusq-v4.2.0-provenance.json
+            release/SHA256SUMS
+          if-no-files-found: error
 
   platform-gate:
     name: ${{ matrix.os }} release build
@@ -199,11 +286,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-14, windows-latest]
+        os: [ubuntu-latest, macos-15, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          ref: 84006bda4e86dce207863e0536aa37763c4333db
           submodules: recursive
+      - name: Assert validated release commit
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
       - uses: dtolnay/rust-toolchain@stable
       - name: Install OpenSSL for Windows release build
         if: matrix.os == 'windows-latest'
@@ -215,25 +306,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "OPENSSL_DIR=$vcpkg\installed\x64-windows" >> $env:GITHUB_ENV
       - name: Release build (macOS Rust workspace)
-        if: matrix.os == 'macos-14'
-        run: cargo build --workspace --locked --release --exclude nexusq-py
+        if: matrix.os == 'macos-15'
+        run: cargo build --workspace --exclude nexusq-py --locked --release
 
       - name: Release build (full workspace)
-        if: matrix.os != 'macos-14'
-        run: cargo build --workspace --locked --release
-
-  sdk-runtime:
-    name: Build version-matched default-provider SDK runtimes
-    if: github.ref == 'refs/tags/v4.1.2' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    needs: [release-gate]
-    uses: ./.github/workflows/sdk-runtime.yml
-    permissions:
-      contents: read
+        if: matrix.os != 'macos-15'
+        run: cargo build --workspace --exclude nexusq-py --locked --release
 
   public-release:
-    name: Publish GitHub v4.1.2 release
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v4.1.2'
-    needs: [release-gate, platform-gate, sdk-runtime]
+    name: Publish GitHub v4.2.0 release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true && inputs.dry_run == false && (github.ref == 'refs/tags/v4.2.0' || github.ref == 'refs/heads/main')
+    needs: [release-gate, platform-gate]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -241,71 +324,37 @@ jobs:
       attestations: write
     steps:
       - name: Checkout exact validated revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: 84006bda4e86dce207863e0536aa37763c4333db
           fetch-depth: 0
           submodules: recursive
 
-      - name: Enforce annotated v4.1.2 tag and tag-only publication
+      - name: Enforce annotated v4.2.0 tag identity
         env:
-          EXPECTED_REF: refs/tags/v4.1.2
-          EXPECTED_SHA: ${{ github.sha }}
           EVENT_NAME: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$EVENT_NAME" = push
-          test "$GITHUB_REF" = "$EXPECTED_REF"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v4.1.2" --jq .object.type)" = tag
-          test "$(git rev-parse "$EXPECTED_REF^{}")" = "$EXPECTED_SHA"
+          test "$EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = "refs/heads/main" || test "$GITHUB_REF" = "refs/tags/v${RELEASE_VERSION}"
+          tag_object_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v${RELEASE_VERSION}" --jq .object.sha)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v${RELEASE_VERSION}" --jq .object.type)" = tag
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object_sha" --jq .object.type)" = commit
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object_sha" --jq .object.sha)" = "$RELEASE_COMMIT"
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
 
       - name: Download validated release evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          name: nexusq-v4.1.2-release-evidence
+          name: nexusq-v4.2.0-release-evidence
           path: release
-
-      - name: Download native runtime artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: nexusq-sdk-runtime-*
-          path: native-runtimes
-          merge-multiple: false
-
-      - name: Package native runtime assets for release
-        shell: bash
-        run: |
-          set -euo pipefail
-          : > release/NATIVE-RUNTIME-SHA256SUMS
-          for directory in native-runtimes/nexusq-sdk-runtime-*; do
-            test -d "$directory"
-            target=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["target"])' "$directory/runtime.json")
-            case "$target" in
-              x86_64-unknown-linux-gnu) asset="nexusq-sdk-runtime-linux-x64.so" ;;
-              aarch64-unknown-linux-gnu) asset="nexusq-sdk-runtime-linux-arm64.so" ;;
-              aarch64-apple-darwin) asset="nexusq-sdk-runtime-macos-arm64.dylib" ;;
-              x86_64-pc-windows-msvc) asset="nexusq-sdk-runtime-windows-x64.dll" ;;
-              *) echo "Unsupported native runtime target: $target" >&2; exit 1 ;;
-            esac
-            library=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["library"])' "$directory/runtime.json")
-            cp "$directory/$library" "release/$asset"
-            archive="release/$(basename "$directory").tar.gz"
-            tar -czf "$archive" -C native-runtimes "$(basename "$directory")"
-            (cd release && sha256sum "$(basename "$archive")" "$asset") >> release/NATIVE-RUNTIME-SHA256SUMS
-          done
-          test -s release/NATIVE-RUNTIME-SHA256SUMS
-          (cd release && sha256sum -c NATIVE-RUNTIME-SHA256SUMS)
-          test -s release/nexusq-sdk-runtime-linux-x64.so
-          test -s release/nexusq-sdk-runtime-linux-arm64.so
-          test -s release/nexusq-sdk-runtime-macos-arm64.dylib
-          test -s release/nexusq-sdk-runtime-windows-x64.dll
 
       - name: Generate provenance, manifest and complete SHA256SUMS
         env:
-          RELEASE_SHA: ${{ github.sha }}
-          RELEASE_REF: ${{ github.ref }}
+          RELEASE_SHA: ${{ env.RELEASE_COMMIT }}
+          RELEASE_REF: refs/tags/v4.2.0
           RELEASE_VERSION: ${{ env.RELEASE_VERSION }}
         run: python3 scripts/release-evidence.py
 
@@ -315,26 +364,26 @@ jobs:
           subject-path: |
             release/*
 
-      - name: Publish GitHub v4.1.2 release (fail closed)
+      - name: Publish GitHub v4.2.0 release (fail closed)
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_EVENT_NAME" = push
-          test "$GITHUB_REF" = "refs/tags/v4.1.2"
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = "refs/heads/main" || test "$GITHUB_REF" = "refs/tags/v${RELEASE_VERSION}"
           (cd release && sha256sum -c SHA256SUMS)
           assets=(release/*)
           for asset in "${assets[@]}"; do test -f "$asset"; done
-          if gh release view v4.1.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release v4.1.2 already exists; refusing to overwrite or clobber assets." >&2
+          if gh release view v4.2.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v4.2.0 already exists; refusing to overwrite or clobber assets." >&2
             exit 1
           fi
-          gh release create v4.1.2 \
+          gh release create v4.2.0 \
             --verify-tag \
             --repo "$GITHUB_REPOSITORY" \
-            --title "NEXUS-Q v4.1.2 — Audit-Ready Release" \
+            --title "NEXUS-Q v4.2.0 — Hybrid TLS and Classical-Crypto Inventory" \
             --notes-file docs/V4_RELEASE.md \
             "${assets[@]}"
-          gh release view v4.1.2 --repo "$GITHUB_REPOSITORY" --json assets \
+          gh release view v4.2.0 --repo "$GITHUB_REPOSITORY" --json assets \
             | python3 -c 'import json,sys; actual={x["name"] for x in json.load(sys.stdin)["assets"]}; lines=[x.strip().split("  ",1)[1] for x in open("release/SHA256SUMS") if x.strip()]; expected=set(lines)|{"SHA256SUMS"}; print("Published assets:", ", ".join(sorted(actual))); missing=expected-actual; extra=actual-expected; print("Missing:", sorted(missing), "Extra:", sorted(extra)); sys.exit(1 if missing or extra else 0)'

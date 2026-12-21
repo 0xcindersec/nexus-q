@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/nexusq-ocsp"
+keywords = ["post-quantum", "ocsp", "x509", "pki", "crl"]
+categories = ["cryptography"]
 repository.workspace = true
 description = "Post-quantum OCSP response and X.509 CRL issuance for NexusQ"
 
@@ -16,7 +20,7 @@ signature = "3"
 spki = "0.8"
 x509-cert = { version = "0.3.0", features = ["std", "pem", "builder", "signature"] }
 nexusq-ml-dsa = { workspace = true, features = ["pkcs8", "getrandom", "zeroize"] }
-nexusq-ha = { path = "../nexusq-ha", version = "4.1.2" }
+nexusq-ha = { path = "../nexusq-ha", version = "4.2.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

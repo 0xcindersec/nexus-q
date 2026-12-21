@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::{B32, param::CbdSamplingSize};
+use crate::{B32, param::CbdSamplingSize, wipe};
 use module_lattice::EncodedPolynomial;
 use sha3::{
     Digest, Sha3_256, Sha3_512, Shake128, Shake256,
@@ -12,13 +12,17 @@ pub(crate) fn G(inputs: &[impl AsRef<[u8]>]) -> (B32, B32) {
     for x in inputs {
         Digest::update(&mut h, x);
     }
-    let out = h.finalize();
+    // The full 64-byte output contains both halves (one is always secret:
+    // `sigma`, `K` or `r`); wipe it once split (#83, M5). Hasher/reader
+    // state is wiped on drop via the `sha3/zeroize` feature forwarding.
+    let mut out = h.finalize();
 
     let mut a = B32::default();
     let mut b = B32::default();
 
     a.copy_from_slice(&out[..32]);
     b.copy_from_slice(&out[32..]);
+    wipe(&mut out);
     (a, b)
 }
 

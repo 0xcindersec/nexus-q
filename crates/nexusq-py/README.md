@@ -1,5 +1,8 @@
 # NEXUS-Q Python SDK
 
+
+> **Active product, in development.** By explicit project decision on 2026-12-18, Python left maintenance mode and is being rebuilt as a complete NEXUS-Q product (SDK, CLI, vault, server) under the [governance and API contract](../../docs/python/README.md). The binding currently in this repository and on PyPI is still the historical, limited surface described below: it does not yet provide the complete product, whose first release is targeted at 4.2.0, and it is not recommended for new production deployments until that release ships. All other legacy bindings remain in maintenance mode.
+
 Python bindings for NEXUS-Q using PyO3. The binding is a thin native wrapper
 over `nexusq-core`; it does not reimplement cryptography or business logic.
 

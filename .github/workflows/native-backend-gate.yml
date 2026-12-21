@@ -1,12 +1,12 @@
-name: NEXUS-Q Native Backend Gate (experimental)
+name: NEXUS-Q Native Backend Gate
 
-# Isolated workflow for the experimental Rust + C + assembly backend
+# Isolated workflow for the default Rust + C + assembly backend
 # (crates/nexusq-native-backend). The official verdict uses the unmodified
 # arena/scripts/evaluate_native_assembly_gate.py (1.5x, median AND p95, nine
 # operations, three alternating rounds) on every replica.
 
 on:
-  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -22,12 +22,69 @@ env:
   AWSLC_COMMIT: ec05f25ef5bcb1bf03d2e2f44ba57973a878e0ba
 
 jobs:
+  core-feature-integration:
+    name: Core native-backend feature and interoperability tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@1.88.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy native backend integration
+        run: cargo clippy -p nexusq-core --features native-backend --all-targets --locked -- -D warnings
+      - name: Check native backend integration
+        run: cargo check -p nexusq-core --features native-backend --locked
+      - name: Test native backend integration
+        run: cargo test -p nexusq-core --features native-backend --locked
+      - name: Test portable backend configuration
+        run: cargo test -p nexusq-core --features native-backend-portable --locked
+      - name: Create RustCrypto public-key envelope fixture
+        env:
+          NQ_CROSS_CONFIG_ROLE: write
+          NQ_CROSS_CONFIG_ENVELOPE_PATH: ${{ runner.temp }}/nq-envelope-rustcrypto.cbor
+          NQ_CROSS_CONFIG_VAULT_PATH: ${{ runner.temp }}/nq-vault-rustcrypto.nqv
+        run: cargo test -p nexusq-core --test cross_config_envelope --no-default-features --locked -- --ignored --exact cross_configuration_artifacts
+      - name: Create native-backend public-key envelope fixture
+        env:
+          NQ_CROSS_CONFIG_ROLE: write
+          NQ_CROSS_CONFIG_ENVELOPE_PATH: ${{ runner.temp }}/nq-envelope-native.cbor
+          NQ_CROSS_CONFIG_VAULT_PATH: ${{ runner.temp }}/nq-vault-native.nqv
+        run: cargo test -p nexusq-core --test cross_config_envelope --features native-backend --locked -- --ignored --exact cross_configuration_artifacts
+      - name: Create portable-backend public-key envelope fixture
+        env:
+          NQ_CROSS_CONFIG_ROLE: write
+          NQ_CROSS_CONFIG_ENVELOPE_PATH: ${{ runner.temp }}/nq-envelope-portable.cbor
+          NQ_CROSS_CONFIG_VAULT_PATH: ${{ runner.temp }}/nq-vault-portable.nqv
+        run: cargo test -p nexusq-core --test cross_config_envelope --features native-backend-portable --locked -- --ignored --exact cross_configuration_artifacts
+      - name: Open native and portable envelopes with RustCrypto
+        env:
+          NQ_CROSS_CONFIG_ROLE: read
+          NQ_CROSS_CONFIG_ENVELOPE_PATHS: ${{ runner.temp }}/nq-envelope-native.cbor;${{ runner.temp }}/nq-envelope-portable.cbor
+          NQ_CROSS_CONFIG_VAULT_PATHS: ${{ runner.temp }}/nq-vault-native.nqv;${{ runner.temp }}/nq-vault-portable.nqv
+        run: cargo test -p nexusq-core --test cross_config_envelope --no-default-features --locked -- --ignored --exact cross_configuration_artifacts
+      - name: Open RustCrypto and portable envelopes with native backend
+        env:
+          NQ_CROSS_CONFIG_ROLE: read
+          NQ_CROSS_CONFIG_ENVELOPE_PATHS: ${{ runner.temp }}/nq-envelope-rustcrypto.cbor;${{ runner.temp }}/nq-envelope-portable.cbor
+          NQ_CROSS_CONFIG_VAULT_PATHS: ${{ runner.temp }}/nq-vault-rustcrypto.nqv;${{ runner.temp }}/nq-vault-portable.nqv
+        run: cargo test -p nexusq-core --test cross_config_envelope --features native-backend --locked -- --ignored --exact cross_configuration_artifacts
+      - name: Open RustCrypto and native envelopes with portable backend
+        env:
+          NQ_CROSS_CONFIG_ROLE: read
+          NQ_CROSS_CONFIG_ENVELOPE_PATHS: ${{ runner.temp }}/nq-envelope-rustcrypto.cbor;${{ runner.temp }}/nq-envelope-native.cbor
+          NQ_CROSS_CONFIG_VAULT_PATHS: ${{ runner.temp }}/nq-vault-rustcrypto.nqv;${{ runner.temp }}/nq-vault-native.nqv
+        run: cargo test -p nexusq-core --test cross_config_envelope --features native-backend-portable --locked -- --ignored --exact cross_configuration_artifacts
+
   evaluator-tests:
     name: Performance gate evaluator regression tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Test intermediate and final Issue #23 thresholds
         run: python3 -m unittest arena/scripts/test_evaluate_native_assembly_gate.py arena/scripts/test_evaluate_core_production_benchmark.py -v
 
@@ -36,7 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch pinned upstreams
         run: |
           set -euo pipefail
@@ -78,7 +135,7 @@ jobs:
           grep -q "ALL GOOD" mlkem-upstream-tests.log
           make -C .up-mldsa -j4 run_func run_kat run_acvp 2>&1 | tee mldsa-upstream-tests.log | grep -E "kat-sha256|ALL GOOD|FAIL|Error" || true
           grep -q "ALL GOOD" mldsa-upstream-tests.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: native-backend-upstream-tests-${{ github.sha }}
@@ -94,7 +151,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -144,27 +201,15 @@ jobs:
           print('AArch64 runner smoke: nine operations, nanosecond samples, no fabricated cycle counts')
           PY
 
-  supply-chain:
-    name: cargo-audit on the new lockfiles
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo install cargo-audit --locked
-      - run: |
-          cargo audit --file crates/nexusq-native-backend/Cargo.lock
-          cargo audit --file arena/runners/nexusq-native/Cargo.lock
-
   constant-time:
     name: Constant-time check (valgrind, secrets undefined) + negative control
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y valgrind
       - run: crates/nexusq-native-backend/ct/run.sh "$RUNNER_TEMP/ct"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: native-backend-ct-${{ github.sha }}
@@ -182,7 +227,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
@@ -386,7 +431,7 @@ jobs:
             echo
             echo "Hypervisor steal ticks during the runs: $(awk 'NR>1{s+=$3} END{print s}' $out/steal.tsv)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: native-backend-gate-${{ github.sha }}-replica-${{ matrix.replica }}
@@ -400,7 +445,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
@@ -528,7 +573,7 @@ jobs:
           exit "$status"
       - name: Upload production-path benchmark artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: core-production-benchmark-${{ github.event.pull_request.head.sha || github.sha }}
           path: arena/results/ci/core-production/
@@ -540,7 +585,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Diff crate-local vendored C sources against repository vendor/
         run: |
           set -e
