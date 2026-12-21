@@ -87,37 +87,6 @@ class CheckDocLinksTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 1)
             self.assertIn("README.md:1 -> missing target: <docs/missing file.md>", proc.stderr)
 
-    def test_parentheses_in_destination_are_checked(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.write(root, "docs/guide(v2).md", "# v2\n")
-            self.write(
-                root,
-                "README.md",
-                "Good: [v2](docs/guide(v2).md) and [angle](<docs/guide(v2).md>)\nBroken: [bad](docs/missing(v2).md)\n",
-            )
-            proc = self.run_checker(root)
-            self.assertEqual(proc.returncode, 1)
-            self.assertIn("README.md:2 -> missing target: docs/missing(v2).md", proc.stderr)
-
-    def test_path_starting_with_dotdot_inside_repo_passes(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.write(root, "..notes.md", "# Notes\n")
-            self.write(root, "README.md", "Inside: [notes](..notes.md)\n")
-            proc = self.run_checker(root)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-
-    def test_path_escaping_repo_root_fails(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            outer = Path(tmp)
-            root = outer / "repo"
-            self.write(root, "README.md", "Escape: [outside](../outside.md)\n")
-            self.write(outer, "outside.md", "# Outside\n")
-            proc = self.run_checker(root)
-            self.assertEqual(proc.returncode, 1)
-            self.assertIn("README.md:1 -> missing target: ../outside.md", proc.stderr)
-
     def test_reference_definition_is_checked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -125,6 +94,50 @@ class CheckDocLinksTest(unittest.TestCase):
             proc = self.run_checker(root)
             self.assertEqual(proc.returncode, 1)
             self.assertIn("README.md:3 -> missing target: docs/missing.md", proc.stderr)
+
+    def test_dotdot_prefixed_names_inside_repo_are_accepted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write(root, "..notes.md", "# Notes\n")
+            self.write(root, "docs/..guide.md", "# Guide\n")
+            self.write(
+                root,
+                "README.md",
+                "Hidden: [notes](..notes.md)\nDeep: [guide](docs/..guide.md)\n",
+            )
+            proc = self.run_checker(root)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_path_escaping_repo_root_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            self.write(root, "README.md", "Escape: [up](../outside.md)\n")
+            proc = self.run_checker(root)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("README.md:1 -> missing target: ../outside.md", proc.stderr)
+
+    def test_destination_with_balanced_parentheses_is_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write(root, "docs/note(1).md", "# Note\n")
+            self.write(
+                root,
+                "README.md",
+                "Good: [n](docs/note(1).md)\nBroken: [b](docs/missing(2).md)\n",
+            )
+            proc = self.run_checker(root)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("README.md:2 -> missing target: docs/missing(2).md", proc.stderr)
+            self.assertNotIn("note(1)", proc.stderr)
+
+    def test_angle_bracket_form_with_nested_parentheses_is_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write(root, "docs/note(1)(a).md", "# Note\n")
+            self.write(root, "README.md", "Nested: [n](<docs/note(1)(a).md>)\n")
+            proc = self.run_checker(root)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
 if __name__ == "__main__":
