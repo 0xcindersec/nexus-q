@@ -4,16 +4,19 @@
 Standard library only; no network access. Scans README.md, CONTRIBUTING.md,
 SUPPORT.md and docs/user/**/*.md. Relative links must resolve from the
 Markdown file that contains them (including paths with spaces, percent-encoded
-targets and <angle-bracket> destinations). External URLs, anchors and mailto:
-links are ignored. Exits 1 with "file:line -> missing target" on any failure.
+targets, <angle-bracket> destinations and destinations with one level of
+balanced parentheses, e.g. docs/guide(v2).md). External URLs, anchors and
+mailto: links are ignored. Exits 1 with "file:line -> missing target" on any
+failure.
 
-Usage: python3 scripts/check_doc_links.py [--root REPO_ROOT]
+Limitations: raw HTML links (<a href>) and destinations with more than one
+level of nested parentheses are out of scope; use an angle-bracket destination
+(<path with (parens).md>) for those.
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
 import urllib.parse
@@ -25,12 +28,12 @@ SCOPE_DIR = "docs/user"
 # Keep this empty unless a link is intentionally unresolved in the repo.
 ALLOWLIST: frozenset[tuple[str, str]] = frozenset()
 
-# Inline Markdown links/images: [text](dest "title") or ![alt](<dest with spaces>)
-LINK_RE = re.compile(
-    r"!?\[(?:[^\[\]\\]|\\.)*\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+[\"'][^)]*[\"'])?\s*\)"
-)
+# Inline Markdown links/images: [text](dest "title") or ![alt](<dest with spaces>).
+# Destination supports one level of balanced parentheses (e.g. docs/guide(v2).md).
+_LINK_DEST = r"(?:<[^>\n]*>|(?:[^()\s]|\([^()\s]*\))+)"
+LINK_RE = re.compile(r"!?\[(?:[^\[\]\\]|\\.)*\]\(\s*(" + _LINK_DEST + r")(?:\s+[\"'][^)]*[\"'])?\s*\)")
 # Reference-style definitions: [id]: dest
-REF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(<[^>\n]*>|\S+)(?:\s+[\"'][^)]*[\"'])?\s*$")
+REF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(" + _LINK_DEST + r")(?:\s+[\"'][^)]*[\"'])?\s*$")
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
@@ -39,14 +42,12 @@ def scope_files(root: Path) -> list[str]:
     files = [f for f in ROOT_FILES if (root / f).is_file()]
     docs = root / SCOPE_DIR
     if docs.is_dir():
-        files.extend(
-            sorted(p.relative_to(root).as_posix() for p in docs.rglob("*.md") if p.is_file())
-        )
+        files.extend(sorted(p.relative_to(root).as_posix() for p in docs.rglob("*.md") if p.is_file()))
     return files
 
 
 def normalize_dest(raw: str) -> str | None:
-    """Return a repo-relative path candidate, or None if the link is out of scope."""
+    """Return a relative path candidate, or None if the link is out of scope."""
     dest = raw.strip()
     if dest.startswith("<") and dest.endswith(">"):
         dest = dest[1:-1].strip()
@@ -64,6 +65,7 @@ def normalize_dest(raw: str) -> str | None:
 def check(root: Path) -> tuple[int, int, list[str]]:
     errors: list[str] = []
     checked_links = 0
+    root_resolved = root.resolve()
     files = scope_files(root)
     for rel in files:
         path = root / rel
@@ -96,8 +98,15 @@ def check(root: Path) -> tuple[int, int, list[str]]:
                 if target is None:
                     continue
                 checked_links += 1
-                resolved = os.path.normpath(os.path.join(os.path.dirname(rel), target))
-                if resolved.startswith("..") or not (root / resolved).exists():
+                source_dir = (root / rel).parent
+                try:
+                    resolved = (source_dir / target).resolve()
+                    resolved.relative_to(root_resolved)
+                    inside = True
+                except ValueError:
+                    resolved = Path(str(source_dir / target))
+                    inside = False
+                if not inside or not resolved.exists():
                     errors.append(f"{rel}:{lineno} -> missing target: {raw} (resolved: {resolved})")
     return len(files), checked_links, errors
 
