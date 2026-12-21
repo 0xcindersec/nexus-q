@@ -22,6 +22,7 @@ Start with:
 3. [SECURITY.md](SECURITY.md) — vulnerability disclosure policy.
 4. [Architecture](docs/ARCHITECTURE.md), [threat model](docs/THREAT_MODEL.md), [security model](docs/SECURITY_MODEL.md), and [cryptography rules](docs/CRYPTOGRAPHY.md).
 5. [CI pipeline](docs/ci-pipeline.md) — automatic checks and specialized workflows.
+6. [Language SDK examples map](docs/SDK_EXAMPLES.md) — where each binding lives, its smoke example, and its support boundary.
 
 Read task-specific docs and ADRs for the affected crate, API, storage format, SDK, or workflow. Check status banners and dates because some reports are historical.
 
